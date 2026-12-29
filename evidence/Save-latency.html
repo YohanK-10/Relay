@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relay · Save latency</title>
+<style>
+*{box-sizing:border-box}body{max-width:980px;margin:auto;padding:4vw;background:#faf9f4;color:#252a26;font:16px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header,nav,.legend{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #c5c6bf;padding-bottom:15px;text-transform:uppercase;letter-spacing:1.6px;font-size:12px;font-weight:700}
+h1{font:normal clamp(38px,6vw,66px)/1.07 Georgia;letter-spacing:-.04em;margin:28px 0 15px}
+p{max-width:76ch}section{border:1px solid #dbdbd3;border-radius:16px;background:white;padding:clamp(12px,3vw,30px);margin:24px 0}
+button{font:inherit;border:0;border-radius:7px;background:#eeefe9;padding:5px 12px;color:inherit;cursor:pointer}
+button[aria-pressed=true]{background:#164f42;color:white}
+.legend{font-size:14px;justify-content:start;margin:15px 0 6px}
+.row{display:grid;grid-template-columns:63px 1fr 85px;align-items:center;gap:14px;padding:13px 0;border-top:1px solid #ecece7}
+.line{display:flex;align-items:center;gap:8px;font-size:14px}
+i{display:inline-block;height:11px;width:14px;min-width:2px;border-radius:2px;background:#bd582c}
+.new{background:#18735c}strong{color:#17624f;text-align:right}small,footer{font-size:14px;color:#525c54}
+.stats{display:flex;flex-wrap:wrap;gap:25px}.stats b{font:normal 32px Georgia;display:block}
+@media(max-width:520px){.row{grid-template-columns:44px 1fr 52px;gap:7px;font-size:13px}.line{font-size:12px}.stats{gap:15px}.stats b{font-size:26px}}
+</style>
+<header><span>Relay / Engineering</span><span>Local benchmark</span></header>
+<h1>How long does a save take?</h1>
+<p>Every writer edits the same paragraph at once. The original server commits one edit at a time. The new server groups up to 32 waiting edits while keeping a separate revision and receipt for each writer.</p>
+<section><nav><b>Save acknowledgements</b><div id="options"><button>p50</button> <button>p95</button> <button>p99</button></div></nav>
+<div class="legend"><span><i></i> Original</span><span><i class="new"></i> Batched</span></div>
+<div id="chart" aria-live="polite"></div>
+<small>Writers on the left. Each pair uses its own scale. The right column shows the percentage change in waiting time. The clock stops when a writer receives the committed revision.</small>
+</section>
+<section><b>Steady traffic · 20 writers over 30 seconds</b>
+<p>One reader checks for live notifications and fetches changes. All 600 edits reached the reader and every writer.</p>
+<div id="stats" class="stats" aria-live="polite"></div></section>
+<footer>Three bursts per level through 1,000 writers. At 3,000, the chart compares one successful isolated burst per build. Two previous v1.4 attempts failed. A batched attempt with both stacks active also failed, with 1,448 acknowledgements. Load varied on this laptop. Timings exclude rendering and internet latency. The paced sample uses one live reader and a 300 ms refresh setting.</footer>
+<script>
+const plots=[{"n":10,"before":{"count":30,"p50":156.87,"p95":936.45,"p99":985.86,"max":985.86},"after":{"count":30,"p50":84.11,"p95":803.67,"p99":803.69,"max":803.69}},{"n":100,"before":{"count":300,"p50":793.26,"p95":1580.58,"p99":1658.38,"max":1698.27},"after":{"count":300,"p50":192.66,"p95":308.25,"p99":310.1,"max":311.39}},{"n":500,"before":{"count":1500,"p50":4623.61,"p95":8839.46,"p99":9689.25,"max":9962.89},"after":{"count":1500,"p50":1100.25,"p95":2136.66,"p99":2317.92,"max":2395.61}},{"n":1000,"before":{"count":3000,"p50":13434.94,"p95":27026.69,"p99":29310.74,"max":29850.66},"after":{"count":3000,"p50":4399.27,"p95":11402.09,"p99":12198.83,"max":12307.59}},{"n":3000,"before":{"count":3000,"p50":26551.44,"p95":54262.61,"p99":57525.33,"max":58229.89},"after":{"count":3000,"p50":11231.51,"p95":27958.39,"p99":30344.27,"max":30707.89}}],paced={"ack":{"count":600,"p50":23.63,"p95":44,"p99":79.66,"max":127.79},"peer":{"count":600,"p50":178.44,"p95":319.34,"p99":338.62,"max":426.23}}
+const buttons=document.querySelectorAll('button')
+const fmt=v=>v<1000?Math.round(v)+' ms':(v/1000).toFixed(2)+' s'
+function render(q){
+  for(const button of buttons)button.setAttribute('aria-pressed',String(button.textContent===q))
+  document.querySelector('#chart').innerHTML=plots.map(row=>{
+    const x=row.before[q],y=row.after[q],max=Math.max(x,y)
+    const bar=(n,style)=>'<div class="line"><i class="'+style+'" style="width:calc((100% - 65px) * '+(n/max)+')"></i>'+fmt(n)+'</div>'
+    const change=100*(y/x-1)
+    return '<div class="row"><b>'+row.n.toLocaleString('en')+'</b><div>'+bar(x,'')+bar(y,'new')+'</div><strong>'+(change>0?'+':'')+change.toFixed(1)+'%</strong></div>'
+  }).join('')
+  document.querySelector('#stats').innerHTML='<div><b>'+fmt(paced.ack[q])+'</b>Writer acknowledgement · '+q+'</div><div><b>'+fmt(paced.peer[q])+'</b>Reader sees edit · '+q+'</div>'
+}
+for(const button of buttons)button.onclick=()=>render(button.textContent)
+render('p95')
+</script></html>

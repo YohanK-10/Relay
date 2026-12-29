@@ -1,0 +1,37 @@
+import {chromium} from 'playwright-core'
+import {mkdir} from 'node:fs/promises'
+import assert from 'node:assert/strict'
+const browser=await chromium.launch({channel:'chrome'})
+const home=process.env.BASE_URL||'http://127.0.0.1:18743/'
+assert(['localhost','127.0.0.1','[::1]'].includes(new URL(home).hostname))
+const saved=p=>p.waitForSelector('#sync[data-state=saved]')
+try {
+  const page=await browser.newPage({viewport:{width:390,height:844}})
+  await page.goto(home)
+  await saved(page)
+  await mkdir('.local',{recursive:true})
+  await page.screenshot({path:'.local/mobile.png'})
+  assert(await page.evaluate(()=>document.body.scrollWidth <= innerWidth))
+  await page.click('#menu')
+  await page.locator('.doc').filter({hasText:/^Field test \d+$/}).first().click()
+  await page.waitForFunction(()=>document.querySelector('#title').value.startsWith('Field test '))
+  await saved(page)
+  const url=page.url()
+  await page.context().setOffline(true)
+  await page.fill('#title','Trail log')
+  await page.locator('#title').blur()
+  await page.click('.tiptap')
+  await page.keyboard.press('Control+End')
+  await page.keyboard.press('Enter')
+  await page.click('[data-cmd=bold]')
+  await page.keyboard.insertText('Check the route before dawn.')
+  await page.waitForSelector('#sync[data-state=offline]')
+  await page.context().setOffline(false)
+  await saved(page)
+  const other=await browser.newPage()
+  await other.goto(url)
+  await saved(other)
+  assert.equal(await other.inputValue('#title'),'Trail log')
+  await other.locator('.tiptap strong').filter({hasText:'Check the route before dawn.'}).waitFor()
+  console.log('PASS 390px mobile navigation, browser network interruption, reconnect, title and bold text in fresh profile')
+} finally { await browser.close() }

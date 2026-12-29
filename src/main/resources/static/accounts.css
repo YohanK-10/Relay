@@ -1,0 +1,72 @@
+[hidden], body.booting > *, body.auth > :not(#gate) { display:none !important }
+body.auth { display:block; overflow:auto }
+#gate { display:grid; min-height:100dvh; grid-template-columns: minmax(420px,46%) 1fr; padding:20px }
+#entry { width:min(80%,365px); margin:auto; min-height:calc(100dvh - 40px); display:flex; flex-direction:column; justify-content:space-between; gap:48px; padding: 3vh 0 5vh }
+#entry .brand { padding:0; font-size:26px }
+#entry h1 { margin:0; font-size:clamp(31px,3vw,40px); letter-spacing:-.05em; font-weight:650; line-height:1.15 }
+#entry p { font-size:16px; color:var(--quiet); margin:10px 0 32px }
+#entry label, #inviteForm label { display:block; font-size:14px; font-weight:600 }
+#entry input { display:block; width:100%; margin:8px 0 20px; font-size:16px; font-weight:400; border:1px solid #d5d4ce; border-radius:9px; padding:13px }
+#entry button { background:var(--ink); width:100%; padding:14px; color:white; margin-top:8px; font-size:15px }
+#entry button:hover { background:#444440 }
+#entry small, #accessNote { font-size:13px; color:var(--quiet); display:block }
+#entry small { margin:-8px 0 14px }
+#entry #demoHint { font-size:14px; line-height:1.65; margin:24px 0 0; border-top:1px solid var(--edge); padding-top:18px }
+#demoHint b { font-weight:600; color:var(--ink) }
+#demoHint a { white-space:nowrap }
+#gate a, .teamBar a { color:var(--accent); text-underline-offset:3px; font-weight:550 }
+#entry #authError { font-size:14px; color:#a8320d; margin:16px 0 0 }
+#landscape { position:relative }
+#landscape .cover { position:absolute; inset:0; height:100%; width:100%; aspect-ratio:auto; border-radius:20px }
+.teamBar { display:flex; align-items:center; justify-content:space-between; padding:14px 0 0 }
+.teamBar button, .teamBar a { padding:9px 10px; text-decoration:none }
+#signOut { font-size:13px; color:var(--quiet) }
+#sidebar .profile { margin-top:4px }
+.profile:has(#account[hidden]) { cursor:default; grid-template-columns:35px minmax(0,1fr) }
+.profile-caption, #members small { text-transform:capitalize }
+#identity { grid-area:2/2; overflow:hidden; text-overflow:ellipsis }
+#teamDialog { width:min(520px,94vw); padding:0; max-height:90dvh }
+#teamDialog .history-head { border-bottom:1px solid var(--edge); position:sticky; top:0; background:white; z-index:1 }
+.teamBody { padding:22px }
+.inviteFields { display:grid; grid-template-columns:minmax(0,1fr) 112px; gap:12px }
+#inviteForm select, #inviteForm input { font-weight:400; height:42px }
+#inviteForm p, #teamStatus { font-size:13px }
+#grant { display:flex; gap:10px; align-items:center }
+#grant label { flex:1; min-width:0 }
+#grant button { height:42px; margin-top:12px }
+#teamStatus { color:var(--accent); margin-bottom:16px }
+.roster-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px }
+#memberCount { font-size:13px; color:var(--quiet); letter-spacing:0; margin:0 }
+#teamDialog .secondary { font-size:13px; min-height:32px; padding:0 10px }
+#teamDialog #refreshMembers { background:transparent; color:var(--accent); border:0; box-shadow:none }
+#teamDialog #refreshMembers:hover { background:var(--tint) }
+#teamDialog #memberSearch { margin-bottom:10px }
+#members { max-height:320px; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin }
+#members > div { display:flex; gap:12px; align-items:center; padding:12px 0; border-top:1px solid var(--edge); font-weight:550 }
+#members .face { width:32px; height:32px; margin:0; font-size:13px; background:#fae3d3; color:#873411; flex:none }
+#members [data-role="editor"] .face { color:#20534b; background:#d8eae6 }
+#members [data-role="viewer"] .face { color:#4a387b; background:#e9e3f9 }
+#members button { flex:none; margin-right:5px }
+#members .memberName { min-width:0; overflow-wrap:anywhere }
+#members small { margin-left:auto; color:var(--quiet); font-size:13px; font-weight:400 }
+#accessDialog { width:min(390px,94vw) }
+#accessDialog .access-name { font-size:16px; font-weight:550; margin:3px 0 22px; overflow-wrap:anywhere }
+#accessField { font-size:13px; color:var(--quiet) }
+#accessRole { color:var(--ink); margin-bottom:8px; font-size:15px }
+#accessHelp { min-height:44px }
+#accessStatus { color:#a8320d; margin-top:10px }
+#accessDialog .actions { padding-top:16px; border-top:1px solid var(--edge) }
+#accessDialog #removeAccess { box-shadow:none; background:transparent; color:#a8320d; padding:0 8px; margin-left:-8px }
+#accessDialog #removeAccess:hover { background:var(--tint) }
+#accessDialog .danger { background:#a8320d }
+@media (max-width:740px) {
+  #gate { grid-template-columns:100%; padding:0 }
+  #landscape { grid-row:1; height:21dvh }
+  #landscape .cover { border-radius:0 }
+  #entry { min-height:79dvh; padding:14px 0 28px; gap:24px; width:min(86%,380px) }
+  #entry .brand { min-height:40px }
+  .teamBody { padding:16px }
+  #members > div { gap:8px; padding:10px 0 }
+  #members .face { width:28px; height:28px }
+  #teamDialog .secondary { min-height:36px }
+}

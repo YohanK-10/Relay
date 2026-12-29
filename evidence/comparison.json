@@ -1,0 +1,206 @@
+{
+  "startedAt": "2026-12-27T03:27:12.410Z",
+  "environment": {
+    "os": "win32",
+    "release": "10.0.26300",
+    "arch": "x64",
+    "node": "v26.15.1",
+    "cpu": "AMD Ryzen 7 5800H with Radeon Graphics         ",
+    "logicalCpus": 16,
+    "ramGiB": 14,
+    "chrome": "159.0.8154.113"
+  },
+  "workload": "Loopback. Fresh blank document per mode. Alice appends one marker at a time, Sam observes in another Chrome context. Identical pauses after each completed change.",
+  "metric": "Milliseconds from browser input event to first visible peer DOM mutation, using performance.timeOrigin + performance.now(). Includes save debounce. Excludes GPU paint.",
+  "counting": "Document GETs during measured samples including pauses, excluding setup and warm-up. Median of middle pair, nearest-rank p95 (maximum for ten samples).",
+  "seed": 20261227,
+  "warmupChanges": 1,
+  "plannedChanges": 10,
+  "errors": [],
+  "runs": [
+    {
+      "mode": "poll",
+      "documentGets": {
+        "alice": 5,
+        "sam": 10
+      },
+      "samples": [
+        {
+          "token": "step-1.",
+          "delayMs": 995,
+          "inputMs": 1798342039979.6,
+          "peerMs": 1798342041079.7998,
+          "latencyMs": 1100.2
+        },
+        {
+          "token": "step-2.",
+          "delayMs": 1623,
+          "inputMs": 1798342042728.8,
+          "peerMs": 1798342043213.0999,
+          "latencyMs": 484.3
+        },
+        {
+          "token": "step-3.",
+          "delayMs": 1052,
+          "inputMs": 1798342044295,
+          "peerMs": 1798342045324.2,
+          "latencyMs": 1029.2
+        },
+        {
+          "token": "step-4.",
+          "delayMs": 1254,
+          "inputMs": 1798342046597.2,
+          "peerMs": 1798342047441.0999,
+          "latencyMs": 843.9
+        },
+        {
+          "token": "step-5.",
+          "delayMs": 989,
+          "inputMs": 1798342048454,
+          "peerMs": 1798342049553.7998,
+          "latencyMs": 1099.8
+        },
+        {
+          "token": "step-6.",
+          "delayMs": 437,
+          "inputMs": 1798342050014.7,
+          "peerMs": 1798342051666.7,
+          "latencyMs": 1652
+        },
+        {
+          "token": "step-7.",
+          "delayMs": 950,
+          "inputMs": 1798342052642.5,
+          "peerMs": 1798342053774.2,
+          "latencyMs": 1131.7
+        },
+        {
+          "token": "step-8.",
+          "delayMs": 1454,
+          "inputMs": 1798342055253.7,
+          "peerMs": 1798342055886.5999,
+          "latencyMs": 632.9
+        },
+        {
+          "token": "step-9.",
+          "delayMs": 578,
+          "inputMs": 1798342056482.1,
+          "peerMs": 1798342058002.4,
+          "latencyMs": 1520.3
+        },
+        {
+          "token": "step-10.",
+          "delayMs": 1045,
+          "inputMs": 1798342059070.7,
+          "peerMs": 1798342060125.2,
+          "latencyMs": 1054.5
+        }
+      ],
+      "errors": [],
+      "documentId": "fd86f0f9-e747-4a60-abc6-3bd8259013a4",
+      "warmup": {
+        "token": "step-0.",
+        "delayMs": 0,
+        "inputMs": 1798342036965.1,
+        "peerMs": 1798342038959.5,
+        "latencyMs": 1994.4
+      },
+      "durationMs": 21172,
+      "medianMs": 1077.2,
+      "p95Ms": 1652
+    },
+    {
+      "mode": "live",
+      "documentGets": {
+        "alice": 0,
+        "sam": 10
+      },
+      "samples": [
+        {
+          "token": "step-1.",
+          "delayMs": 995,
+          "inputMs": 1798342066650.1,
+          "peerMs": 1798342067185.3,
+          "latencyMs": 535.2
+        },
+        {
+          "token": "step-2.",
+          "delayMs": 1623,
+          "inputMs": 1798342068831.6,
+          "peerMs": 1798342069341.2,
+          "latencyMs": 509.6
+        },
+        {
+          "token": "step-3.",
+          "delayMs": 1052,
+          "inputMs": 1798342070414.8,
+          "peerMs": 1798342070968.7,
+          "latencyMs": 553.9
+        },
+        {
+          "token": "step-4.",
+          "delayMs": 1254,
+          "inputMs": 1798342072247.3,
+          "peerMs": 1798342072794.5,
+          "latencyMs": 547.2
+        },
+        {
+          "token": "step-5.",
+          "delayMs": 989,
+          "inputMs": 1798342073815.4,
+          "peerMs": 1798342074360.4001,
+          "latencyMs": 545
+        },
+        {
+          "token": "step-6.",
+          "delayMs": 437,
+          "inputMs": 1798342074819.3,
+          "peerMs": 1798342075377.1,
+          "latencyMs": 557.8
+        },
+        {
+          "token": "step-7.",
+          "delayMs": 950,
+          "inputMs": 1798342076355.9,
+          "peerMs": 1798342076885.4001,
+          "latencyMs": 529.5
+        },
+        {
+          "token": "step-8.",
+          "delayMs": 1454,
+          "inputMs": 1798342078380.1,
+          "peerMs": 1798342078946,
+          "latencyMs": 565.9
+        },
+        {
+          "token": "step-9.",
+          "delayMs": 578,
+          "inputMs": 1798342079577.6,
+          "peerMs": 1798342080129.2,
+          "latencyMs": 551.6
+        },
+        {
+          "token": "step-10.",
+          "delayMs": 1045,
+          "inputMs": 1798342081215,
+          "peerMs": 1798342081777.1,
+          "latencyMs": 562.1
+        }
+      ],
+      "errors": [],
+      "documentId": "c8272dcc-ece1-4e2c-8269-718e4290a77c",
+      "warmup": {
+        "token": "step-0.",
+        "delayMs": 0,
+        "inputMs": 1798342065081.1,
+        "peerMs": 1798342065625.8,
+        "latencyMs": 544.7
+      },
+      "durationMs": 16151,
+      "medianMs": 549.4,
+      "p95Ms": 565.9
+    }
+  ],
+  "errorCount": 0,
+  "finishedAt": "2026-12-27T03:28:02.183Z"
+}

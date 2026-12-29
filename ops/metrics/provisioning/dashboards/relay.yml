@@ -1,0 +1,9 @@
+apiVersion: 1
+providers:
+  - name: Relay
+    type: file
+    folder: Relay
+    editable: false
+    disableDeletion: true
+    options:
+      path: /var/lib/grafana/dashboards

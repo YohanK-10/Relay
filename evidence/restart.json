@@ -1,0 +1,16 @@
+{
+  "started": "2026-12-27T07:56:31.011Z",
+  "durationMs": 43851,
+  "revision": 6,
+  "historyEntries": 6,
+  "oldSessionRead": 401,
+  "oldSessionTicket": 401,
+  "restarted": [
+    "a",
+    "b",
+    "redis",
+    "db"
+  ],
+  "identicalDocument": true,
+  "identicalHistoryMetadata": true
+}

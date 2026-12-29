@@ -1,0 +1,9 @@
+# Use the ordinary demo refresh interval on the isolated benchmark database.
+# Other limits stay the same as in the large-room comparison.
+services:
+  a:
+    environment:
+      RELAY_LIVE_REFRESH_MS: "40"
+  b:
+    environment:
+      RELAY_LIVE_REFRESH_MS: "40"

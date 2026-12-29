@@ -1,0 +1,22 @@
+{
+  "name": "relay-workspace",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild web/app.js --bundle --minify --outfile=src/main/resources/static/app.js --legal-comments=linked && esbuild worker/server.mjs --bundle --platform=node --format=esm --outfile=target/worker.mjs",
+    "test": "node web/verify.mjs",
+    "test:browser": "node web/live-test.mjs && node web/verify.mjs && node web/network.mjs && node web/recovery.mjs && node web/drafts-test.mjs && node web/notes-test.mjs && node web/accounts-test.mjs && node web/accounts-mobile.mjs && node web/team-test.mjs && node web/cursors-test.mjs"
+  },
+  "dependencies": {
+    "@ffmpeg-installer/ffmpeg": "^1.1.0",
+    "@tiptap/core": "^3.35.3",
+    "@tiptap/extension-collaboration": "^3.35.3",
+    "@tiptap/starter-kit": "^3.35.3",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1",
+    "yjs": "^13.6.33"
+  },
+  "devDependencies": {
+    "ws": "^8.23.4"
+  }
+}

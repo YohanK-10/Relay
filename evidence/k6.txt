@@ -1,0 +1,40 @@
+
+
+  █ THRESHOLDS 
+
+    checks
+    ✓ 'rate==1' rate=100.00%
+
+    http_req_failed
+    ✓ 'rate==0' rate=0.00%
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 126     26.91737/s
+    checks_succeeded...: 100.00% 126 out of 126
+    checks_failed......: 0.00%   0 out of 126
+
+    ✓ CSRF session
+    ✓ Login
+    ✓ Owner role
+    ✓ Authorized document list
+
+    HTTP
+    http_req_duration..............: avg=34.8ms   min=4.71ms   med=13.12ms  max=581.02ms p(90)=56.26ms  p(95)=93.79ms 
+      { expected_response:true }...: avg=34.8ms   min=4.71ms   med=13.12ms  max=581.02ms p(90)=56.26ms  p(95)=93.79ms 
+    http_req_failed................: 0.00%  0 out of 126
+    http_reqs......................: 126    26.91737/s
+
+    EXECUTION
+    iteration_duration.............: avg=226.02ms min=164.56ms med=179.67ms max=923.56ms p(90)=251.21ms p(95)=314.61ms
+    iterations.....................: 60     12.817795/s
+    vus............................: 3      min=3        max=3
+    vus_max........................: 3      min=3        max=3
+
+    NETWORK
+    data_received..................: 107 kB 23 kB/s
+    data_sent......................: 26 kB  5.5 kB/s
+
+
+

@@ -1,0 +1,25 @@
+import {chromium} from 'playwright-core'
+import assert from 'node:assert/strict'
+const base=new URL(process.env.BASE_URL||'http://127.0.0.1:18743/')
+assert(['http:','https:'].includes(base.protocol) && ['127.0.0.1','localhost','[::1]'].includes(base.hostname))
+const browser=await chromium.launch({channel:'chrome'})
+try {
+  const page=await browser.newPage({viewport:{width:390,height:844}})
+  page.setDefaultTimeout(7500)
+  await page.goto(new URL('/?signin=1',base).href)
+  await page.waitForSelector('#loginSubmit')
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  await page.screenshot({path:'evidence/signin-mobile.png'})
+  await page.fill('#loginName','alice')
+  await page.fill('#loginPassword','alice-local-only')
+  await page.click('#loginSubmit')
+  await page.waitForSelector('#presence[data-mode=live]')
+  await page.click('#menu')
+  await page.click('#team')
+  await page.waitForSelector('#members > div')
+  assert(await page.locator('#teamDialog').evaluate(el=>el.scrollWidth<=el.clientWidth))
+  await page.click('#closeTeam')
+  await page.click('#signOut')
+  await page.waitForSelector('#loginSubmit')
+  console.log('PASS 390px sign in, team access and sign out')
+} finally { await browser.close() }

@@ -1,0 +1,47 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relay · Concurrent writers</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:4vw;max-width:1010px;background:#f5f5ee;color:#153e37;font:16px/1.48 system-ui,sans-serif}
+header{display:flex;justify-content:space-between;font-size:12px;text-transform:uppercase;letter-spacing:2px;font-weight:700;border-bottom:1px solid #adbfb6;padding-bottom:15px}
+h1{font:normal clamp(36px,6vw,65px)/1.08 Georgia;margin:34px 0 15px;letter-spacing:-.03em}p{max-width:70ch;margin:12px 0 24px}section{border:1px solid #ccdad0;padding:clamp(14px,3vw,30px);background:#fff;border-radius:16px}
+h2{font-size:18px;margin:0}select{font:inherit;padding:5px;color:inherit;background:white;border:1px solid #adbfb6;border-radius:6px}
+aside{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:8px}
+button{color:inherit;background:transparent;display:grid;grid-template-columns:58px 1fr 85px;align-items:center;gap:10px;text-align:right;width:100%;border:0;font:inherit;font-variant-numeric:tabular-nums;padding:7px;cursor:pointer;border-radius:6px}
+button:hover,button[aria-pressed=true]{background:#e2f1e8}i{height:12px;background:#277964;border-radius:2px;min-width:2px}button[aria-pressed=true] i{background:#ce582b}
+small,footer{font-size:14px;color:#456359}article{overflow:auto;margin:20px 0}table{width:100%;text-align:right;font-size:14px;font-variant-numeric:tabular-nums;border-collapse:collapse}
+th,td{padding:9px 5px;border-bottom:1px solid #ccdad0}th:first-child,td:first-child{text-align:left}
+@media(max-width:500px){button{grid-template-columns:42px 1fr 73px;font-size:14px}table{font-size:12px}}
+</style>
+<header><span>Relay / 1.4</span><span>Local experiment</span></header>
+<h1>Everyone edits one paragraph.</h1>
+<p>Each writer has an account, a live connection and a separate copy of the document. At the signal, all writers submit one edit against the same revision. Select a row to inspect the burst.</p>
+<section><aside><h2>Save acknowledgement</h2><label>Percentile <select id="q"><option>p50</option><option selected>p95</option><option>p99</option></select></label></aside>
+<small>Writers on the left · elapsed time on the right</small><div id="chart"></div>
+<article id="details" aria-live="polite"></article>
+<small>Peak counts overlapping requests awaiting response headers. All notified includes waiting for the last save and every socket. All checked adds reads in batches of 16 and local Yjs verification. The fresh reader and audit follow separately.</small></section>
+<p>Every plotted run passed. All editors and a fresh reader agreed on the order and saw every marker once. The test also checked every revision's author and retried the earliest edit.</p>
+<p><b>Failed attempts</b> · At 3,000 writers, 2000 edits were acknowledged. This attempt failed and is excluded from the chart. At 3,000 writers, 1927 edits were acknowledged. This attempt failed and is excluded from the chart. See the <a href="Writer-incident.md">incident report</a>.</p>
+<footer>Two Spring Boot replicas, one PostgreSQL database and one Yjs worker on a single laptop. These are synchronized bursts by synthetic clients. The experiment excludes continuous typing, browser rendering and internet latency. Larger stages run once because the document has a size limit.</footer>
+<script>
+const data=[{"n":10,"waves":[[10,310.48,337.35,402.49],[10,187.65,222.69,250.78],[10,126.06,182.6,205.39]],"stats":{"count":30,"p50":109.82,"p95":271.79,"p99":310.48,"max":310.48},"split":[3,7]},{"n":50,"waves":[[50,626.89,728.71,912.55],[50,742.34,848.2,1061.38],[50,572.88,656.33,862.6]],"stats":{"count":150,"p50":319.18,"p95":671.57,"p99":757.09,"max":780.74},"split":[23,27]},{"n":100,"waves":[[100,1036.96,1124.03,1250.47],[100,934.32,1047.65,1229.39],[100,1434.89,1568.62,1793.61]],"stats":{"count":300,"p50":555.17,"p95":1324.92,"p99":1476.71,"max":1523.08},"split":[43,57]},{"n":250,"waves":[[245,2054.95,2243.56,2634.62],[250,1976.16,2152.43,2626.55],[250,2267.21,2466.24,3148.62]],"stats":{"count":750,"p50":1125.13,"p95":2101.64,"p99":2314.31,"max":2395.61},"split":[111,139]},{"n":500,"waves":[[493,4480.18,4776.06,6170.95],[500,4566.57,5023.97,6840.73],[500,5277.24,5653.95,7738.93]],"stats":{"count":1500,"p50":2578.1,"p95":4791.98,"p99":5400.11,"max":5594.41},"split":[222,278]},{"n":1000,"waves":[[987,11451.01,13109.27,18675.21],[1000,18498.1,19540.48,25218.72],[1000,14979.13,16201.97,22945.79]],"stats":{"count":3000,"p50":7380.76,"p95":17301.44,"p99":18823.42,"max":19396.56},"split":[475,525]},{"n":1500,"waves":[[1476,11762.42,12751,19433.21]],"stats":{"count":1500,"p50":6021.95,"p95":11762.42,"p99":12315.78,"max":12596.34},"split":[739,761]},{"n":2000,"waves":[[1956,27755.08,29834.99,43967.14]],"stats":{"count":2000,"p50":11693.31,"p95":27755.08,"p99":28971.9,"max":29698.87},"split":[962,1038]},{"n":3000,"waves":[[3000,54262.61,58622.16,88942.46]],"stats":{"count":3000,"p50":26551.44,"p95":54262.61,"p99":57525.33,"max":58229.89},"split":[1502,1498]}],q=document.querySelector('#q'),chart=document.querySelector('#chart'),details=document.querySelector('#details')
+let selected=data.length-1
+const fmt=x=>x<1000?Math.round(x)+' ms':(x/1000).toFixed(2)+' s'
+function select(i){
+  selected=i
+  Array.from(chart.children).forEach((el,k)=>el.setAttribute('aria-pressed',k===i))
+  const s=data[i]
+  details.innerHTML='<h2>'+s.n.toLocaleString('en')+' writers · '+s.stats.count.toLocaleString('en')+' edits</h2><small>Server A hosted '+s.split[0]+' writers and B hosted '+s.split[1]+'.</small><table><thead><tr><th>Round</th><th>Peak</th><th>Save p95</th><th>All notified</th><th>All checked</th></tr></thead><tbody>'+s.waves.map(([peak,p95,n,c],j)=>'<tr><td>'+(j+1)+'</td><td>'+peak+'</td><td>'+fmt(p95)+'</td><td>'+fmt(n)+'</td><td>'+fmt(c)+'</td></tr>').join('')+'</tbody></table>'
+}
+function draw(){
+  const max=Math.max(...data.map(x=>x.stats[q.value]))
+  chart.replaceChildren(...data.map((s,i)=>{
+    const b=document.createElement('button'),v=s.stats[q.value]
+    b.innerHTML='<b>'+s.n.toLocaleString('en')+'</b><i style="width:'+100*v/max+'%"></i>'+fmt(v)
+    b.onclick=()=>select(i)
+    return b
+  }))
+  select(selected)
+}
+q.onchange=draw
+draw()
+</script></html>

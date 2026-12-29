@@ -1,0 +1,14 @@
+[
+  {
+    "event": "No available upstream",
+    "count": 1000,
+    "first": 1798357083.1147814,
+    "last": 1798357083.3510437
+  },
+  {
+    "event": "Session health check timeout",
+    "count": 145,
+    "first": 1798356711.574714,
+    "last": 1798357170.5740652
+  }
+]

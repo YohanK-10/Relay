@@ -1,0 +1,56 @@
+name: Relay verification
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Build and verify
+        run: |
+          npm ci
+          npm run build
+          node --test worker/merge.test.mjs web/load-protocol.test.mjs web/writers-protocol.test.mjs bench/pace-summary.test.mjs
+          node ops/metrics/check.mjs
+          mvn -B -ntp verify
+      - name: Test editor in Chrome
+        run: |
+          mvn -B -ntp dependency:build-classpath -Dmdep.outputFile=target/classpath
+          java -cp "target/test-classes:target/classes:$(cat target/classpath)" dev.relay.BrowserSuite
+      - name: Exercise cross-replica delivery and recovery
+        run: |
+          node ops/bootstrap.mjs
+          docker compose up -d --wait --wait-timeout 180
+          node --env-file=.env web/delta-test.mjs --interrupt-worker
+          node --env-file=.env web/failover.mjs
+          docker compose up -d --wait --wait-timeout 180
+          node ops/metrics/check.mjs http://127.0.0.1:19090 --after-save
+          node --env-file=.env web/restart.mjs
+          WRITERS=10,50 node --env-file=.env web/writers.mjs
+      - name: Assemble verified runtime
+        run: |
+          node ops/package.mjs
+          cd .local/runtime-1.4.0
+          sha256sum --check SHA256SUMS
+          docker compose --env-file ../../.env config --quiet
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: relay-runtime
+          path: .local/runtime-1.4.0/
+          if-no-files-found: error
+      - name: Stop disposable runner services
+        if: always() && hashFiles('.env') != ''
+        run: docker compose down

@@ -1,0 +1,7 @@
+target/
+.idea/
+*.iml
+.env
+.local/
+node_modules/
+src/main/resources/static/app.js*

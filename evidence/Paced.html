@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relay · Sustained writes</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:970px;background:#f8f8f2;color:#1c302c;font:16px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums;padding:clamp(16px,4vw,48px)}
+header,nav,.stats,.key{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+header{font-weight:700;font-size:12px;letter-spacing:1.6px;text-transform:uppercase;border-bottom:1px solid #bec8bf;padding-bottom:15px}
+h1{font:normal clamp(37px,5vw,57px)/1.08 Georgia;letter-spacing:-.03em;margin:28px 0 12px}
+p{max-width:78ch;margin:12px 0 22px}
+section{padding:clamp(12px,3vw,28px);background:white;border:1px solid #d5ddd9;border-radius:16px;margin:18px 0}
+button,select{font:inherit;color:inherit;padding:5px 10px;border:1px solid #ced8d2;border-radius:7px;background:white;cursor:pointer}
+button[aria-pressed=true]{background:#154f43;color:white;border-color:#154f43}
+.stats{border-bottom:1px solid #dae2dd;padding:20px 0 18px;font-size:14px;justify-content:start;gap:clamp(15px,5vw,64px)}
+.stats b{display:block;font:normal clamp(25px,3vw,35px) Georgia}
+small,.key,footer{font-size:14px;color:#425650}
+h2{font-size:18px;margin:22px 0 6px}
+.key{justify-content:start;gap:16px;margin-bottom:12px}
+i{border-radius:2px;display:inline-block;width:11px;height:11px;background:#147964}
+.miss{background:#bd522c}
+.row{display:grid;grid-template-columns:68px 1fr 85px;align-items:center;gap:12px;margin:14px 0}
+.track{background:#f4f4ef;height:18px;position:relative;border-radius:4px}
+.track:before{content:'';position:absolute;left:var(--threshold);height:30px;top:-6px;border-left:2px dashed #29302e}
+.track i{height:100%;display:block}
+.row span:last-child{text-align:right}
+#bins{display:grid;grid-template-columns:60px repeat(6,minmax(0,1fr));gap:5px;margin:12px 0;text-align:center;align-items:center}
+#bins span{font-size:14px}
+#bins b{font-weight:500;background:#deefe6;padding:10px 0;border-radius:4px}
+#bins b.hot{background:#fce0d4;color:#882a10}
+footer{padding-bottom:10px}
+@media(max-width:550px){.row{grid-template-columns:52px 1fr 64px;font-size:13px;gap:7px}#bins{grid-template-columns:44px repeat(6,minmax(0,1fr));gap:2px;font-size:12px}#bins span{font-size:11px}.stats>div{flex:1 0 42%}header{font-size:10px}}
+</style></head>
+<body><header><span>Relay / Engineering</span><span>Local benchmark</span></header>
+<h1>When does a reader see an edit?</h1>
+<p>Each writer adds one marker per second to the same paragraph. A live reader receives a notification, fetches the changes and merges them. The goal is to see 95% of edits in under half a second.</p>
+<section><nav><div><button data-n="50">50 writers</button> <button data-n="100">100 writers</button></div>
+<label>Refresh <select id="refresh"><option value="40">40 ms · Demo</option><option value="300">300 ms · Stress</option></select></label></nav>
+<div class="stats" aria-live="polite" id="stats"></div>
+<h2>Each 30-second trial</h2>
+<div class="key"><span><i></i> Under 500 ms</span><span><i class="miss"></i> 500 ms or more</span></div>
+<label>Measure <select id="metric"><option value="1">Post to reader · p95</option><option value="2">Schedule to reader · p95</option><option value="0">Post to receipt · p95</option></select></label>
+<div id="bars"></div>
+<small>The dashed line marks 500 ms. A trial passes when p95 stays below that line for both actual and scheduled starts. The second clock includes delays in the load generator.</small>
+<h2>Five-second windows</h2><small>p95 in milliseconds, grouped by the planned send time of each edit. The column heading is the start of the window.</small>
+<div id="bins"></div>
+</section>
+<footer>Three trials per setting. The top latency figures pool individual edits. No warm-up edits were discarded. One WebSocket reader and separate HTTP writers ran on the same laptop as two application servers. Browser rendering and internet latency are excluded. All writers and a fresh reader agreed on the final text in each trial.</footer>
+<script>
+const groups=[{"refresh":40,"writers":50,"trials":[{"num":1,"bins":[[135.04,174.93,179.97],[54.4,85.61,90.97],[43.91,73.84,77],[35.14,66.45,71.92],[84.97,107.18,111.93],[36.8,66.54,71.22]],"pass":true,"ack":60.48,"peer":91.24,"scheduled":93.8},{"num":2,"bins":[[15.85,51.88,56.79],[27.51,59.59,65.03],[37.06,66.96,69.05],[21.95,59.7,65.07],[17.61,52.9,60.22],[20.11,55.42,60.73]],"pass":true,"ack":22.55,"peer":58.36,"scheduled":63.16},{"num":3,"bins":[[16.78,52.89,58.34],[33.18,60.8,64.73],[24.03,56.71,63.31],[23.72,55.92,59.57],[17.14,52.37,58.79],[17.25,53.02,60.67]],"pass":true,"ack":21.46,"peer":55.52,"scheduled":61.12}],"stat":{"writers":50,"trials":3,"edits":4500,"lag":{"count":4500,"p50":2.33,"p95":9.38,"p99":13.17,"max":17},"ack":{"count":4500,"p50":15.46,"p95":38.53,"p99":74.55,"max":747.86},"peer":{"count":4500,"p50":41.65,"p95":68.4,"p99":106.7,"max":755.55},"scheduled":{"count":4500,"p50":44.1,"p95":72.39,"p99":109.29,"max":759.97},"overOrEqual500":5,"worstTrial":91.24,"pass":true},"host":{"cpu":"AMD Ryzen 7 5800H with Radeon Graphics","memoryGiB":13.86,"node":"v26.15.1"}},{"refresh":40,"writers":100,"trials":[{"num":1,"bins":[[44.94,73.86,75.94],[58.47,84.85,87.21],[60.63,92.53,93.82],[121.39,158.92,164.81],[153.14,194.41,199.46],[95.75,131.11,136.4]],"pass":true,"ack":113.88,"peer":146.05,"scheduled":150.52},{"num":2,"bins":[[22.35,55.45,57.39],[82.9,110.91,116.32],[128.37,161.95,166.07],[155.37,193.04,199.05],[153.32,189.55,194.17],[118.19,156.78,159.79]],"pass":true,"ack":135.3,"peer":168.38,"scheduled":173.53},{"num":3,"bins":[[28.01,57.72,60.33],[36.94,63.71,66.02],[66.39,99.39,103],[118.38,147.81,154.79],[122.28,156.33,164.57],[105.28,136.23,139.57]],"pass":true,"ack":95.59,"peer":127.04,"scheduled":129.63}],"stat":{"writers":100,"trials":3,"edits":9000,"lag":{"count":9000,"p50":2.52,"p95":7.87,"p99":11.41,"max":21.55},"ack":{"count":9000,"p50":43.55,"p95":119.8,"p99":155.78,"max":228.01},"peer":{"count":9000,"p50":66.75,"p95":152.44,"p99":193.97,"max":284.48},"scheduled":{"count":9000,"p50":69.71,"p95":157.75,"p99":199.46,"max":288.15},"overOrEqual500":0,"worstTrial":168.38,"pass":true},"host":{"cpu":"AMD Ryzen 7 5800H with Radeon Graphics","memoryGiB":13.86,"node":"v26.15.1"}},{"refresh":300,"writers":50,"trials":[{"num":1,"bins":[[2499.32,2798.31,2806.23],[865.93,1180.65,1181.2],[374.63,544.84,551.62],[249.07,472.45,487.74],[249.61,486,495.86],[391.03,614.01,624.15]],"pass":false,"ack":583.33,"peer":817.19,"scheduled":1478.47},{"num":2,"bins":[[103.58,323.2,328.87],[28.89,310.53,312.84],[28.07,307.71,309.88],[27.26,310.21,316.25],[112.12,352.85,354.65],[84.35,327.84,329.94]],"pass":true,"ack":79.73,"peer":321.09,"scheduled":324.76},{"num":3,"bins":[[22.17,307.15,308.16],[38.22,312.39,316.54],[46.69,318.51,321.11],[85.12,329.4,335.06],[93.92,348.06,351.34],[135.54,351.21,356.62]],"pass":true,"ack":84.88,"peer":326.53,"scheduled":331.34}],"stat":{"writers":50,"trials":3,"edits":4500,"lag":{"count":4500,"p50":4.14,"p95":15.81,"p99":1066.03,"max":2044.66},"ack":{"count":4500,"p50":33.22,"p95":343.99,"p99":839,"max":2957.75},"peer":{"count":4500,"p50":230.99,"p95":525.85,"p99":1118.59,"max":3277.35},"scheduled":{"count":4500,"p50":235.37,"p95":640.23,"p99":2083.41,"max":3286.23},"overOrEqual500":260,"worstTrial":817.19,"pass":false},"host":{"cpu":"AMD Ryzen 7 5800H with Radeon Graphics","memoryGiB":13.86,"node":"v26.15.1"}},{"refresh":300,"writers":100,"trials":[{"num":1,"bins":[[179.19,417.47,423.58],[191.77,430.21,432.9],[278.79,512.62,520.94],[685.97,965.75,977.07],[582.74,853.58,894.06],[579.84,761.81,892.15]],"pass":false,"ack":545.71,"peer":778.19,"scheduled":852.37},{"num":2,"bins":[[135.12,381.42,386.9],[113.56,368.67,372.6],[138.18,382.83,389.95],[194.86,409.51,415.91],[246.18,475.6,486.25],[261.34,502.67,516.41]],"pass":true,"ack":210.15,"peer":430.25,"scheduled":443.6},{"num":3,"bins":[[138.54,379.01,386.64],[254.35,479.53,486.05],[649.05,920.78,945.96],[804.6,1072.19,1268.95],[1071.49,1593.81,2504.92],[790.32,1060.64,2378.33]],"pass":false,"ack":893.43,"peer":1172.45,"scheduled":2234.06}],"stat":{"writers":100,"trials":3,"edits":9000,"lag":{"count":9000,"p50":7.2,"p95":836.75,"p99":1407.43,"max":1883.82},"ack":{"count":9000,"p50":149.63,"p95":707.39,"p99":968.56,"max":1328.65},"peer":{"count":9000,"p50":346.68,"p95":978.85,"p99":1307.99,"max":1754.01},"scheduled":{"count":9000,"p50":357.32,"p95":1750.44,"p99":2341.32,"max":2950.44},"overOrEqual500":2604,"worstTrial":1172.45,"pass":false},"host":{"cpu":"AMD Ryzen 7 5800H with Radeon Graphics","memoryGiB":13.86,"node":"v26.15.1"}}]
+let n=50
+const el=id=>document.getElementById(id)
+const buttons=document.querySelectorAll('button')
+function draw(){
+  const data=groups.find(d=>d.writers===n && d.refresh===Number(el('refresh').value))
+  const {stat,trials}=data,metric=Number(el('metric').value),key=['ack','peer','scheduled'][metric]
+  for(const button of buttons)button.setAttribute('aria-pressed',String(Number(button.dataset.n)===n))
+  const values=[['Edits',stat.edits.toLocaleString('en')],['Save p95',Math.round(stat.ack.p95)+' ms'],['Reader p95',Math.round(stat.peer.p95)+' ms'],['Trials passed',trials.filter(t=>t.pass).length+' / 3']]
+  el('stats').innerHTML=values.map(([k,v])=>'<div><b>'+v+'</b>'+k+'</div>').join('')
+  const max=Math.max(600,...trials.map(t=>t[key]))*1.04
+  el('bars').style.setProperty('--threshold',50000/max+'%')
+  el('bars').innerHTML=trials.map(t=>'<div class="row"><span>Trial '+t.num+'</span><div class="track"><i class="'+(t[key]>=500?'miss':'')+'" style="width:'+100*t[key]/max+'%"></i></div><span>'+Math.round(t[key])+' ms</span></div>').join('')
+  el('bins').innerHTML='<span></span>'+[0,5,10,15,20,25].map(x=>'<span>'+x+'s</span>').join('')+trials.map(t=>'<span>Trial '+t.num+'</span>'+t.bins.map(b=>'<b class="'+(b[metric]>=500?'hot':'')+'">'+Math.round(b[metric])+'</b>').join('')).join('')
+}
+for(const button of buttons)button.onclick=()=>{n=Number(button.dataset.n);draw()}
+el('refresh').onchange=el('metric').onchange=draw
+if(groups.length)draw()
+</script></body></html>

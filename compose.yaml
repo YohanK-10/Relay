@@ -1,0 +1,100 @@
+name: relay-v1
+
+x-api: &api
+  image: eclipse-temurin:21-jre-alpine
+  user: "10001:10001"
+  command: ["java","-Xmx384m","-XX:ActiveProcessorCount=3","-jar","/app/relay.jar"]
+  volumes:
+    - ./target/relay-1.4.0.jar:/app/relay.jar:ro
+  environment: &env
+    SPRING_PROFILES_ACTIVE: cluster
+    MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
+    RELAY_DB_URL: jdbc:postgresql://db:5432/relay
+    RELAY_DB_USER: relay
+    RELAY_DB_PASSWORD: ${RELAY_DB_PASSWORD:?run node ops/bootstrap.mjs}
+    RELAY_OWNER_PASSWORD: ${RELAY_OWNER_PASSWORD:?run node ops/bootstrap.mjs}
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_started
+    worker:
+      condition: service_healthy
+  healthcheck:
+    test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9090/actuator/health/liveness"]
+    interval: 3s
+    timeout: 3s
+    retries: 25
+    start_period: 35s
+
+services:
+  worker:
+    image: node:20-alpine
+    user: node
+    read_only: true
+    mem_limit: 384m
+    cpus: 2
+    command: ["node", "--max-old-space-size=256", "/app/worker.mjs"]
+    volumes:
+      - ./target/worker.mjs:/app/worker.mjs:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8787/health"]
+      interval: 3s
+      timeout: 2s
+      retries: 12
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: relay
+      POSTGRES_DB: relay
+      POSTGRES_PASSWORD: ${RELAY_DB_PASSWORD:?run node ops/bootstrap.mjs}
+    volumes:
+      - notes:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "relay", "-d", "relay"]
+      interval: 2s
+      timeout: 3s
+      retries: 25
+  redis:
+    image: redis:8.0.6-alpine3.21
+    command: ["redis-server","--save","","--appendonly","no"]
+  a:
+    <<: *api
+    environment:
+      <<: *env
+      RELAY_NODE: a
+  b:
+    <<: *api
+    environment:
+      <<: *env
+      RELAY_NODE: b
+  proxy:
+    image: caddy:2-alpine
+    ports: ["127.0.0.1:18800:80"]
+    volumes:
+      - ./ops/Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      a:
+        condition: service_healthy
+      b:
+        condition: service_healthy
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    ports: ["127.0.0.1:19090:9090"]
+    volumes:
+      - ./ops/metrics/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+  grafana:
+    image: grafana/grafana:12.1.1
+    ports: ["127.0.0.1:13000:3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?run node ops/bootstrap.mjs}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    volumes:
+      - ./ops/metrics/provisioning:/etc/grafana/provisioning:ro
+      - ./ops/metrics/dashboards:/var/lib/grafana/dashboards:ro
+
+volumes:
+  notes:

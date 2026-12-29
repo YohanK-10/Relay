@@ -1,0 +1,19 @@
+# Only the disposable single-document stress stack uses these limits.
+x-capacity: &capacity
+  RELAY_LIVE_MAX_PEERS: "2100"
+  # Coalesce revision hints in very large rooms. Every commit still has a
+  # separate receipt. A peer can wait longer for the newest state frame.
+  RELAY_LIVE_REFRESH_MS: "300"
+  SERVER_TOMCAT_MAX_CONNECTIONS: "6500"
+  SERVER_TOMCAT_ACCEPT_COUNT: "3500"
+services:
+  a:
+    environment: *capacity
+  b:
+    environment: *capacity
+  proxy:
+    ports: !override ["127.0.0.1:18801:80"]
+  prometheus:
+    ports: !override ["127.0.0.1:19091:9090"]
+  grafana:
+    ports: !override ["127.0.0.1:13001:3000"]

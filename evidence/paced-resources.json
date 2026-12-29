@@ -1,0 +1,677 @@
+{
+  "note": "Prometheus, five-second steps, both Java replicas combined. Scrape times may differ by replica. CPU sums two process usage ratios. Excludes worker, database, proxy and driver.",
+  "reports": [
+    {
+      "path": "evidence/paced-50-r1.json",
+      "startedAt": "2026-12-27T08:22:33.753Z",
+      "durationMs": 30358.8,
+      "samples": [
+        {
+          "at": "2026-12-27T08:22:33.753Z",
+          "targets": 2,
+          "sockets": 0,
+          "heapMiB": 85.081,
+          "processCpuSum": 1.778
+        },
+        {
+          "at": "2026-12-27T08:22:38.753Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 91.133,
+          "processCpuSum": 1.529
+        },
+        {
+          "at": "2026-12-27T08:22:43.753Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 104.478,
+          "processCpuSum": 1.589
+        },
+        {
+          "at": "2026-12-27T08:22:48.753Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 99.672,
+          "processCpuSum": 1.553
+        },
+        {
+          "at": "2026-12-27T08:22:53.753Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 110.008,
+          "processCpuSum": 1.311
+        },
+        {
+          "at": "2026-12-27T08:22:58.753Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 85.438,
+          "processCpuSum": 1.23
+        },
+        {
+          "at": "2026-12-27T08:23:03.753Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 98.77,
+          "processCpuSum": 1.27
+        }
+      ]
+    },
+    {
+      "path": "evidence/paced-100-r1.json",
+      "startedAt": "2026-12-27T08:23:08.952Z",
+      "durationMs": 30597.04,
+      "samples": [
+        {
+          "at": "2026-12-27T08:23:08.952Z",
+          "targets": 2,
+          "sockets": 0,
+          "heapMiB": 91.336,
+          "processCpuSum": 1.992
+        },
+        {
+          "at": "2026-12-27T08:23:13.952Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 96.462,
+          "processCpuSum": 1.499
+        },
+        {
+          "at": "2026-12-27T08:23:18.952Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 95.168,
+          "processCpuSum": 1.24
+        },
+        {
+          "at": "2026-12-27T08:23:23.952Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 100.564,
+          "processCpuSum": 1.193
+        },
+        {
+          "at": "2026-12-27T08:23:28.952Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 114.824,
+          "processCpuSum": 1.226
+        },
+        {
+          "at": "2026-12-27T08:23:33.952Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 101.363,
+          "processCpuSum": 1.214
+        },
+        {
+          "at": "2026-12-27T08:23:38.952Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 116.837,
+          "processCpuSum": 1.079
+        }
+      ]
+    },
+    {
+      "path": "evidence/paced-100-r2.json",
+      "startedAt": "2026-12-27T08:23:46.355Z",
+      "durationMs": 30416.52,
+      "samples": [
+        {
+          "at": "2026-12-27T08:23:46.355Z",
+          "targets": 2,
+          "sockets": 0,
+          "heapMiB": 119.535,
+          "processCpuSum": 1.417
+        },
+        {
+          "at": "2026-12-27T08:23:51.355Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 118.154,
+          "processCpuSum": 1.815
+        },
+        {
+          "at": "2026-12-27T08:23:56.355Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 103.815,
+          "processCpuSum": 1.149
+        },
+        {
+          "at": "2026-12-27T08:24:01.355Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 115.945,
+          "processCpuSum": 1.093
+        },
+        {
+          "at": "2026-12-27T08:24:06.355Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 115.485,
+          "processCpuSum": 1.102
+        },
+        {
+          "at": "2026-12-27T08:24:11.355Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 106.372,
+          "processCpuSum": 0.957
+        },
+        {
+          "at": "2026-12-27T08:24:16.355Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 125.433,
+          "processCpuSum": 0.942
+        }
+      ]
+    },
+    {
+      "path": "evidence/paced-50-r2.json",
+      "startedAt": "2026-12-27T08:24:19.638Z",
+      "durationMs": 30288.39,
+      "samples": [
+        {
+          "at": "2026-12-27T08:24:19.638Z",
+          "targets": 2,
+          "sockets": 0,
+          "heapMiB": 97.465,
+          "processCpuSum": 0.832
+        },
+        {
+          "at": "2026-12-27T08:24:24.638Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 94.924,
+          "processCpuSum": 1.43
+        },
+        {
+          "at": "2026-12-27T08:24:29.638Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 111.085,
+          "processCpuSum": 0.702
+        },
+        {
+          "at": "2026-12-27T08:24:34.638Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 135.468,
+          "processCpuSum": 0.54
+        },
+        {
+          "at": "2026-12-27T08:24:39.638Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 115.092,
+          "processCpuSum": 0.66
+        },
+        {
+          "at": "2026-12-27T08:24:44.638Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 98.6,
+          "processCpuSum": 0.725
+        },
+        {
+          "at": "2026-12-27T08:24:49.638Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 120.106,
+          "processCpuSum": 0.697
+        }
+      ]
+    },
+    {
+      "path": "evidence/paced-50-r3.json",
+      "startedAt": "2026-12-27T08:24:52.544Z",
+      "durationMs": 30310.4,
+      "samples": [
+        {
+          "at": "2026-12-27T08:24:52.544Z",
+          "targets": 2,
+          "sockets": 0,
+          "heapMiB": 123.096,
+          "processCpuSum": 0.763
+        },
+        {
+          "at": "2026-12-27T08:24:57.544Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 100.147,
+          "processCpuSum": 0.729
+        },
+        {
+          "at": "2026-12-27T08:25:02.544Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 113.103,
+          "processCpuSum": 0.341
+        },
+        {
+          "at": "2026-12-27T08:25:07.544Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 132.854,
+          "processCpuSum": 0.401
+        },
+        {
+          "at": "2026-12-27T08:25:12.544Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 106.58,
+          "processCpuSum": 0.436
+        },
+        {
+          "at": "2026-12-27T08:25:17.544Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 117.66,
+          "processCpuSum": 0.409
+        },
+        {
+          "at": "2026-12-27T08:25:22.544Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 136.7,
+          "processCpuSum": 0.465
+        }
+      ]
+    },
+    {
+      "path": "evidence/paced-100-r3.json",
+      "startedAt": "2026-12-27T08:25:26.459Z",
+      "durationMs": 31166.07,
+      "samples": [
+        {
+          "at": "2026-12-27T08:25:26.459Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 110.813,
+          "processCpuSum": 0.599
+        },
+        {
+          "at": "2026-12-27T08:25:31.459Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 118.742,
+          "processCpuSum": 1.648
+        },
+        {
+          "at": "2026-12-27T08:25:36.459Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 113.991,
+          "processCpuSum": 0.818
+        },
+        {
+          "at": "2026-12-27T08:25:41.459Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 95.093,
+          "processCpuSum": 0.65
+        },
+        {
+          "at": "2026-12-27T08:25:46.459Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 94.403,
+          "processCpuSum": 0.655
+        },
+        {
+          "at": "2026-12-27T08:25:51.459Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 109.135,
+          "processCpuSum": 0.574
+        },
+        {
+          "at": "2026-12-27T08:25:56.459Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 113.357,
+          "processCpuSum": 0.625
+        }
+      ]
+    },
+    {
+      "path": "evidence/paced-50-demo-r1.json",
+      "startedAt": "2026-12-27T08:26:38.383Z",
+      "durationMs": 30147.58,
+      "samples": [
+        {
+          "at": "2026-12-27T08:26:38.383Z",
+          "targets": 2,
+          "sockets": 0,
+          "heapMiB": 101.189,
+          "processCpuSum": 1.203
+        },
+        {
+          "at": "2026-12-27T08:26:43.383Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 86.763,
+          "processCpuSum": 1.454
+        },
+        {
+          "at": "2026-12-27T08:26:48.383Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 101.523,
+          "processCpuSum": 1.12
+        },
+        {
+          "at": "2026-12-27T08:26:53.383Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 104.699,
+          "processCpuSum": 0.832
+        },
+        {
+          "at": "2026-12-27T08:26:58.383Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 90.643,
+          "processCpuSum": 0.773
+        },
+        {
+          "at": "2026-12-27T08:27:03.383Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 93.73,
+          "processCpuSum": 0.691
+        },
+        {
+          "at": "2026-12-27T08:27:08.383Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 80.677,
+          "processCpuSum": 0.582
+        }
+      ]
+    },
+    {
+      "path": "evidence/paced-100-demo-r1.json",
+      "startedAt": "2026-12-27T08:27:12.104Z",
+      "durationMs": 30202.71,
+      "samples": [
+        {
+          "at": "2026-12-27T08:27:12.104Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 80.677,
+          "processCpuSum": 0.582
+        },
+        {
+          "at": "2026-12-27T08:27:17.104Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 82.889,
+          "processCpuSum": 1.789
+        },
+        {
+          "at": "2026-12-27T08:27:22.104Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 102.937,
+          "processCpuSum": 0.904
+        },
+        {
+          "at": "2026-12-27T08:27:27.104Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 108.834,
+          "processCpuSum": 0.905
+        },
+        {
+          "at": "2026-12-27T08:27:32.104Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 100.831,
+          "processCpuSum": 0.76
+        },
+        {
+          "at": "2026-12-27T08:27:37.104Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 114.183,
+          "processCpuSum": 0.751
+        },
+        {
+          "at": "2026-12-27T08:27:42.104Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 85.752,
+          "processCpuSum": 0.906
+        }
+      ]
+    },
+    {
+      "path": "evidence/paced-100-demo-r2.json",
+      "startedAt": "2026-12-27T08:27:44.922Z",
+      "durationMs": 30155.07,
+      "samples": [
+        {
+          "at": "2026-12-27T08:27:44.922Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 115.166,
+          "processCpuSum": 0.715
+        },
+        {
+          "at": "2026-12-27T08:27:49.922Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 93.352,
+          "processCpuSum": 1.625
+        },
+        {
+          "at": "2026-12-27T08:27:54.922Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 105.011,
+          "processCpuSum": 0.618
+        },
+        {
+          "at": "2026-12-27T08:27:59.922Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 110.704,
+          "processCpuSum": 1.028
+        },
+        {
+          "at": "2026-12-27T08:28:04.922Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 106.905,
+          "processCpuSum": 0.925
+        },
+        {
+          "at": "2026-12-27T08:28:09.922Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 96.505,
+          "processCpuSum": 0.885
+        },
+        {
+          "at": "2026-12-27T08:28:14.922Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 115.811,
+          "processCpuSum": 0.617
+        }
+      ]
+    },
+    {
+      "path": "evidence/paced-50-demo-r2.json",
+      "startedAt": "2026-12-27T08:28:16.826Z",
+      "durationMs": 30136.15,
+      "samples": [
+        {
+          "at": "2026-12-27T08:28:16.826Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 115.811,
+          "processCpuSum": 0.617
+        },
+        {
+          "at": "2026-12-27T08:28:21.826Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 119.121,
+          "processCpuSum": 0.945
+        },
+        {
+          "at": "2026-12-27T08:28:26.826Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 97.768,
+          "processCpuSum": 0.237
+        },
+        {
+          "at": "2026-12-27T08:28:31.826Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 108.653,
+          "processCpuSum": 0.439
+        },
+        {
+          "at": "2026-12-27T08:28:36.826Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 104.481,
+          "processCpuSum": 0.378
+        },
+        {
+          "at": "2026-12-27T08:28:41.826Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 113.365,
+          "processCpuSum": 0.249
+        },
+        {
+          "at": "2026-12-27T08:28:46.826Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 108.02,
+          "processCpuSum": 0.207
+        }
+      ]
+    },
+    {
+      "path": "evidence/paced-50-demo-r3.json",
+      "startedAt": "2026-12-27T08:28:48.781Z",
+      "durationMs": 30137.49,
+      "samples": [
+        {
+          "at": "2026-12-27T08:28:48.781Z",
+          "targets": 2,
+          "sockets": 0,
+          "heapMiB": 108.578,
+          "processCpuSum": 0.348
+        },
+        {
+          "at": "2026-12-27T08:28:53.781Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 103.097,
+          "processCpuSum": 0.708
+        },
+        {
+          "at": "2026-12-27T08:28:58.781Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 84.078,
+          "processCpuSum": 0.333
+        },
+        {
+          "at": "2026-12-27T08:29:03.781Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 100.677,
+          "processCpuSum": 0.325
+        },
+        {
+          "at": "2026-12-27T08:29:08.781Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 104.601,
+          "processCpuSum": 0.25
+        },
+        {
+          "at": "2026-12-27T08:29:13.781Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 119.613,
+          "processCpuSum": 0.192
+        },
+        {
+          "at": "2026-12-27T08:29:18.781Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 97.575,
+          "processCpuSum": 0.178
+        }
+      ]
+    },
+    {
+      "path": "evidence/paced-100-demo-r3.json",
+      "startedAt": "2026-12-27T08:29:21.076Z",
+      "durationMs": 30191.17,
+      "samples": [
+        {
+          "at": "2026-12-27T08:29:21.076Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 97.575,
+          "processCpuSum": 0.178
+        },
+        {
+          "at": "2026-12-27T08:29:26.076Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 110.54,
+          "processCpuSum": 1.2
+        },
+        {
+          "at": "2026-12-27T08:29:31.076Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 107.405,
+          "processCpuSum": 0.389
+        },
+        {
+          "at": "2026-12-27T08:29:36.076Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 100.012,
+          "processCpuSum": 0.358
+        },
+        {
+          "at": "2026-12-27T08:29:41.076Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 90.029,
+          "processCpuSum": 0.423
+        },
+        {
+          "at": "2026-12-27T08:29:46.076Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 106.349,
+          "processCpuSum": 0.488
+        },
+        {
+          "at": "2026-12-27T08:29:51.076Z",
+          "targets": 2,
+          "sockets": 1,
+          "heapMiB": 100.386,
+          "processCpuSum": 0.468
+        }
+      ]
+    }
+  ]
+}

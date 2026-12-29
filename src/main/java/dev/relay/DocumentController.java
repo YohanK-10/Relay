@@ -1,0 +1,87 @@
+package dev.relay;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
+import java.net.URI;
+import java.security.Principal;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api")
+class DocumentController {
+    private final DocumentStore store;
+    private final UpdateLog updates;
+    private final YjsWorker worker;
+    private final SaveQueue saves;
+
+    DocumentController(DocumentStore store, UpdateLog updates, YjsWorker worker, SaveQueue saves) {
+        this.store = store;
+        this.updates = updates;
+        this.worker = worker;
+        this.saves = saves;
+    }
+
+    record CreateDocument(@NotBlank @Size(max = 200) String title,
+                          @NotNull @Size(max = 100000) String content) {}
+
+    record UpdateDocument(@NotBlank @Size(max = 200) String title,
+                          @NotNull @Size(max = 100000) String content,
+                          @Positive long version) {}
+
+    @GetMapping("/me")
+    DocumentStore.Member me(Principal principal) {
+        return store.member(principal.getName());
+    }
+
+    @GetMapping("/documents")
+    List<DocumentStore.Summary> list(Principal principal) {
+        return store.list(principal.getName());
+    }
+
+    @PostMapping("/documents")
+    ResponseEntity<Document> create(Principal principal, @Valid @RequestBody CreateDocument input) {
+        Document document = store.create(principal.getName(), input.title().strip(), input.content());
+        return ResponseEntity.created(URI.create("/api/documents/" + document.id())).body(document);
+    }
+
+    @GetMapping("/documents/{id}")
+    ResponseEntity<Document> read(Principal principal, @PathVariable UUID id) {
+        return store.find(principal.getName(), id).map(row -> ResponseEntity.ok()
+                .header("X-Relay-Sync", worker.enabled() && row.content().startsWith("y1:") ? "updates" : "snapshot")
+                .body(row)).orElseGet(() -> ResponseEntity.notFound().build());
+    }
+
+    record Edit(@NotNull UUID operationId, @NotBlank @Size(max=100000) String update) {}
+
+    @PostMapping("/documents/{id}/updates")
+    Object append(Principal principal, @PathVariable UUID id, @Valid @RequestBody Edit edit) {
+        return saves.respond(id, new UpdateLog.Edit(principal.getName(), edit.operationId(), edit.update()));
+    }
+
+    @GetMapping("/documents/{id}/updates")
+    UpdateLog.Changes changes(Principal principal, @PathVariable UUID id, @RequestParam long after) {
+        return updates.since(principal.getName(), id, after);
+    }
+
+    @GetMapping("/documents/{id}/revisions")
+    List<DocumentStore.Revision> revisions(Principal principal, @PathVariable UUID id,
+                                            @RequestParam(required = false) Long before) {
+        return store.revisions(principal.getName(), id, before);
+    }
+
+    @GetMapping("/documents/{id}/revisions/{version}")
+    ResponseEntity<Document> revision(Principal principal, @PathVariable UUID id, @PathVariable long version) {
+        return ResponseEntity.of(store.revision(principal.getName(), id, version));
+    }
+
+    @PutMapping("/documents/{id}")
+    Document update(Principal principal, @PathVariable UUID id, @Valid @RequestBody UpdateDocument input) {
+        return store.update(principal.getName(), id, input.title().strip(), input.content(), input.version());
+    }
+}

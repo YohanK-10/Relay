@@ -1,0 +1,272 @@
+const $ = id => document.getElementById(id)
+const invite = location.hash.startsWith('#invite=') ? location.hash.slice(8) : null
+if (invite !== null) history.replaceState(null, '', '/?signin=1')
+
+async function sessionPost(path, data) {
+  const csrf = await fetch('/api/csrf', {cache:'no-store'}).then(r => r.json())
+  const headers = {[csrf.headerName]:csrf.token}
+  if (data && !(data instanceof URLSearchParams)) {
+    headers['Content-Type']='application/json'
+    data=JSON.stringify(data)
+  }
+  return fetch('/api/'+path, {method:'POST', headers, body:data})
+}
+
+function showGate() {
+  document.body.className='auth'
+  $('gate').hidden=false
+  $('entryBrand').append(document.querySelector('.brand'))
+  const cover=document.querySelector('.cover')
+  cover.setAttribute('viewBox','495 0 200 200')
+  $('landscape').append(cover)
+}
+function warn(message) {
+  $('authError').textContent=message
+  $('authError').hidden=false
+}
+export function leave() {
+  location.replace('/?signin=1'+location.hash)
+}
+export async function identify() {
+  let session
+  try {
+    const res=await fetch('/api/session',{cache:'no-store'})
+    if (!res.ok) throw Error()
+    session=await res.json()
+  } catch {
+    showGate()
+    warn('Unable to reach Relay. Check your connection and reload.')
+    return
+  }
+  if (invite === null) {
+    if (session.username) return {account:session.username, fixture:false}
+    if (session.demo && !new URLSearchParams(location.search).has('signin')) {
+      return {account:sessionStorage.relayAccount || 'alice', fixture:true}
+    }
+  }
+  // Signing in navigates to the same address with its fragment, which the browser
+  // treats as a scroll unless the query differs. Keep the shared note's fragment.
+  if (invite === null) history.replaceState(null, '', '/?signin=1'+location.hash)
+  showGate()
+  if (session.username) {
+    warn('You are signed in as '+session.username+'. Open the invitation in a private window or sign out and reopen the link.')
+    $('accessNote').innerHTML='<a href="/">Return to workspace</a>'
+    return
+  }
+  const joining=invite!==null
+  const form=$(joining?'joinForm':'loginForm')
+  form.hidden=false
+  $('demoHint').hidden=!session.demo
+  if (joining) $('accessNote').innerHTML='<a href="/?signin=1">Return to sign in</a>'
+  form.onsubmit=async event=>{
+    event.preventDefault()
+    const submit=form.querySelector('button')
+    submit.disabled=true
+    $('authError').hidden=true
+    let username=$('loginName').value.trim()
+    const password=$(joining?'joinPassword':'loginPassword').value
+    let joined=false
+    try {
+      if (joining) {
+        if ([...password].length<12 || !password.trim() || new TextEncoder().encode(password).length>72)
+          return warn('Choose a password with at least 12 characters and at most 72 bytes.')
+        const response=await sessionPost('invitations/accept',{token:invite,password})
+        if (!response.ok) return warn('This invitation is invalid, expired or already used. Ask the owner for a new link.')
+        username=(await response.json()).username
+        joined=true
+      }
+      const result=await sessionPost('login',new URLSearchParams({username,password}))
+      if (result.status===429) return warn('Too many sign-in attempts. Wait five minutes and try again.')
+      if (!result.ok) throw Error()
+      location.replace('/'+location.hash)
+    } catch {
+      warn(joined ? 'Your account is ready. Return to sign in as '+username+'.' :
+        joining ? 'Unable to join. Check your connection and try again.' : 'Unable to sign in. Check your username and password.')
+    } finally { submit.disabled=false }
+  }
+}
+
+export function profile({account,fixture,write,unsaved}) {
+  $('avatar').textContent=account[0].toUpperCase()
+  $('signIn').hidden=!fixture
+  $('signOut').hidden=fixture
+  $('account').hidden=!fixture
+  $('account').value=account
+  $('identity').hidden=fixture
+  if (!fixture) {
+    document.querySelector('.profile svg').setAttribute('hidden','')
+    document.querySelector('.profile-caption').textContent='Signed in'
+    $('identity').textContent=account
+    $('signOut').onclick=async()=>{
+      if (unsaved()) {
+        $('notice').textContent='Reconnect and wait for your changes to save before signing out.'
+        document.body.classList.remove('menu-open')
+        return
+      }
+      try {
+        await write('logout','POST')
+      } catch {
+        $('notice').textContent='Could not sign out. Reconnect and try again.'
+        document.body.classList.remove('menu-open')
+        return
+      }
+      try { localStorage.setItem('relay-logout',crypto.randomUUID()) } catch { /* Storage may be disabled. */ }
+      leave()
+    }
+    window.addEventListener('storage',e=>{ if(e.key==='relay-logout') leave() })
+  }
+  document.body.classList.remove('booting')
+}
+
+export function team(me, request, write) {
+  const dialog=$('teamDialog'), status=$('teamStatus'), link=$('inviteLink')
+  if (!$('identity').hidden) document.querySelector('.profile-caption').textContent=me.role
+  const clear=()=>{
+    link.value=''
+    $('grant').hidden=true
+    $('copyInvite').textContent='Copy link'
+    status.textContent=''
+  }
+  $('inviteForm').hidden=me.role!=='owner'
+  const search=$('memberSearch'), access=$('accessDialog'), roleSelect=$('accessRole')
+  const save=$('saveAccess'), remove=$('removeAccess'), cancel=$('cancelAccess')
+  let members=[], selected, deleting=false, saving=false, sequence=0
+
+  function showAccess() {
+    $('accessField').hidden=deleting
+    remove.hidden=deleting
+    $('accessHelp').textContent=deleting
+      ? 'This ends access to every document in the workspace. Saved edits and the account name are kept. You cannot undo removal here.'
+      : roleSelect.value==='editor'
+        ? 'Editors can create and edit documents and copy previous revisions.'
+        : 'Viewers can read documents and their history. They cannot save changes.'
+    save.textContent=deleting?'Remove access':'Save role'
+    save.classList.toggle('danger',deleting)
+    save.disabled=saving || (!deleting && roleSelect.value===selected.role)
+    roleSelect.disabled=remove.disabled=cancel.disabled=saving
+  }
+  function manage(member) {
+    selected=member
+    deleting=false
+    roleSelect.value=member.role
+    $('accessHeading').textContent='Manage access'
+    $('accessName').textContent=member.username
+    $('accessStatus').textContent=''
+    showAccess()
+    access.showModal()
+  }
+  function renderMembers() {
+    const filter=search.value.trim().toLowerCase()
+    const matches=members.filter(m=>m.username.includes(filter))
+    $('memberCount').textContent='Members · '+(filter?matches.length+' of ':'')+members.length
+    $('members').replaceChildren(...matches.map(member=>{
+      const {username,role,manageable}=member
+      const row=document.createElement('div')
+      row.dataset.role=role
+      row.dataset.username=username
+      const face=document.createElement('span'), tag=document.createElement('small')
+      face.className='face'
+      face.setAttribute('aria-hidden','true')
+      face.textContent=username[0].toUpperCase()
+      tag.textContent=role
+      const name=document.createElement('span')
+      name.className='memberName'
+      name.textContent=username+(username===me.username?' (you)':'')
+      row.append(face,name,tag)
+      if (manageable && me.role==='owner') {
+        const button=document.createElement('button')
+        button.textContent='Manage'
+        button.className='secondary'
+        button.setAttribute('aria-label','Manage access for '+username)
+        button.onclick=()=>manage(member)
+        row.append(button)
+      }
+      return row
+    }))
+    if (!matches.length) $('members').textContent='No matching members'
+  }
+  async function loadMembers() {
+    const current=++sequence
+    $('members').replaceChildren()
+    $('memberCount').textContent='Loading members…'
+    search.disabled=true
+    try {
+      const fresh=await request('members')
+      if (!dialog.open || current!==sequence) return
+      members=fresh
+      search.hidden=members.length<8 && !search.value
+      search.disabled=false
+      renderMembers()
+    } catch(e) { if (current===sequence) $('memberCount').textContent=e.message }
+  }
+  search.oninput=renderMembers
+  roleSelect.onchange=showAccess
+  cancel.onclick=()=>access.close()
+  access.oncancel=e=>{ if (saving) e.preventDefault() }
+  remove.onclick=()=>{
+    deleting=true
+    $('accessHeading').textContent='Remove this member?'
+    showAccess()
+    cancel.focus()
+  }
+  $('accessForm').onsubmit=async e=>{
+    e.preventDefault()
+    if (save.disabled || !access.open) return
+    const {username,role:expectedRole}=selected
+    const role=roleSelect.value
+    const removeMembership=deleting
+    saving=true
+    showAccess()
+    $('accessStatus').textContent='Saving…'
+    try {
+      await write('members/'+encodeURIComponent(username)+(removeMembership?'/remove':'/role'),
+        'POST',removeMembership?{expectedRole}:{expectedRole,role})
+      access.close()
+      status.textContent=removeMembership?username+' no longer has access.':username+' is now a '+role+'.'
+      await loadMembers()
+    } catch(e) {
+      if ([403,404,409].includes(e.code)) {
+        access.close()
+        status.textContent='Access changed since this list was opened. Review the current members.'
+        await loadMembers()
+      } else {
+        $('accessStatus').textContent='Could not confirm this change. Refresh the list before trying again.'
+      }
+    } finally {
+      saving=false
+      showAccess()
+    }
+  }
+  $('refreshMembers').onclick=loadMembers
+  $('team').onclick=()=>{
+    search.value=''
+    search.hidden=true
+    dialog.showModal()
+    loadMembers()
+  }
+  $('closeTeam').onclick=()=>dialog.close()
+  dialog.onclose=()=>{sequence++; access.close(); clear(); $('inviteForm').reset()}
+  $('inviteForm').oninput=clear
+  $('inviteForm').onsubmit=async e=>{
+    e.preventDefault()
+    clear()
+    const username=$('inviteName').value, role=$('inviteRole').value
+    $('inviteSubmit').disabled=true
+    try {
+      const response=await write('invitations','POST',{username,role})
+      if (!dialog.open || username!==$('inviteName').value || role!==$('inviteRole').value) return
+      link.value=location.origin+'/#invite='+response.token
+      $('grant').hidden=false
+      status.textContent='Send this link only to '+username+' ('+role+').'
+    } catch(e) {
+      status.textContent=e.code===409?'That username is already taken.':e.code===400?'Check the username and role.':e.message
+    } finally { $('inviteSubmit').disabled=false }
+  }
+  link.onclick=()=>link.select()
+  $('copyInvite').onclick=async()=>{
+    try {
+      await navigator.clipboard.writeText(link.value)
+      $('copyInvite').textContent='Copied'
+    } catch { link.select();status.textContent='Copy the selected link.' }
+  }
+}

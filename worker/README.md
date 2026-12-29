@@ -1,0 +1,16 @@
+# Yjs merge worker
+
+Spring sends the stored head and a Yjs update to a private Node service. The same service can reconstruct a historical revision from a checkpoint and up to 32 following updates. No account data, database connection, invitation, or session key is needed here. Keep this unauthenticated service inside the cluster network. It accepts 64 connections. Each Spring server uses at most ten: six for saves, two for checking new snapshots and two for rebuilding history.
+
+- `GET /health` reports process availability.
+- `POST /merge` accepts JSON containing `snapshot` and an `updates` array. The wire format of each is `y1:` followed by standard padded base64 of a Yjs V1 update. An empty array validates a snapshot.
+- A successful response contains `title` and `content`. The latter is a complete, encoded Yjs state. Spring remains responsible for authorization, operation IDs, ordering, transaction commit and acknowledgement.
+- A group of new saves also supplies `checkpointAt`. Zero means no checkpoint is due. A positive integer selects a one-based prefix to archive. For this request the response also supplies every intermediate title and the selected checkpoint, if any. The worker checks the encoded size of every intermediate revision, including when a later deletion would make the final state smaller. A retry or failed merge cannot mutate a cached source state.
+- Invalid frames, trailing bytes, partial dependencies, unresolved deletions and invalid titles return HTTP 400. Each prefix must be readable as a historical version. Independent concurrent edits may arrive in either order. The service rejects a dependent edit before its predecessor.
+- HTTP 413 indicates too many updates, an oversized request or more than 100,000 encoded characters for one input or the merged state. HTTP 503 indicates unavailable capacity or a worker error. Do not mark an edit saved on any of these failures.
+
+The worker holds up to eight decoded heads. A synchronous merge removes its input from the cache before mutating it and stores the result under the exact output bytes. Partial merges are discarded. Replays, an aborted database transaction and an old history lookup remain independent of any previous request. A restart loses only the cache. Snapshot encoding still costs time proportional to the state. Spring calls the worker without holding database locks. If a competing commit changes the base, Spring discards the stale result and recomputes on the newer head.
+
+Run `node --test worker/merge.test.mjs` from the repository root. Tests exercise HTTP errors, invalid states, limits, dependency order, duplicates, failed branches and 500 independent edits against a common starting state. The reported timer measures local sequential merge and encode work only. The multi-user benchmark measures a different path including real database writes.
+
+The validation uses Yjs's V1 read API and its existing lib0 decoder to check that each frame was consumed exactly. The pending-structure checks read Yjs store fields. Recheck these tests on a Yjs upgrade. This worker validates wire format and causal completeness, not every possible rich-text schema. Exercise only synthetic data in the local stack.

@@ -1,0 +1,47 @@
+### 1. Keep IntelliJ's cookie jar enabled. Synthetic accounts only.
+GET http://127.0.0.1:18743/api/csrf
+Authorization: Basic alice alice-local-only
+
+> {% client.global.set("relayToken", response.body.token); %}
+
+### 2. Create a private document (201)
+POST http://127.0.0.1:18743/api/documents
+Authorization: Basic alice alice-local-only
+X-CSRF-TOKEN: {{relayToken}}
+Content-Type: application/json
+
+{
+  "title": "My first Relay document",
+  "content": "This came from PostgreSQL."
+}
+
+> {% client.global.set("documentId", response.body.id); %}
+
+### 3. Alice can read the document (200)
+GET http://127.0.0.1:18743/api/documents/{{documentId}}
+Authorization: Basic alice alice-local-only
+
+### 4. Bob knows the ID but is in another workspace (404)
+GET http://127.0.0.1:18743/api/documents/{{documentId}}
+Authorization: Basic bob bob-local-only
+
+### 5. A session cookie alone cannot authenticate a request (401)
+GET http://127.0.0.1:18743/api/documents/{{documentId}}
+
+### Unknown ID should return 404
+GET http://127.0.0.1:18743/api/documents/00000000-0000-0000-0000-000000000000
+Authorization: Basic alice alice-local-only
+
+### Refresh the token and session cookie before the next write
+GET http://127.0.0.1:18743/api/csrf
+Authorization: Basic alice alice-local-only
+
+> {% client.global.set("relayToken", response.body.token); %}
+
+### Blank title should return 400
+POST http://127.0.0.1:18743/api/documents
+Authorization: Basic alice alice-local-only
+X-CSRF-TOKEN: {{relayToken}}
+Content-Type: application/json
+
+{"title":"  ", "content":""}

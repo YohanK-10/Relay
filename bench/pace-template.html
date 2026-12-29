@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relay · Sustained writes</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:970px;background:#f8f8f2;color:#1c302c;font:16px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums;padding:clamp(16px,4vw,48px)}
+header,nav,.stats,.key{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+header{font-weight:700;font-size:12px;letter-spacing:1.6px;text-transform:uppercase;border-bottom:1px solid #bec8bf;padding-bottom:15px}
+h1{font:normal clamp(37px,5vw,57px)/1.08 Georgia;letter-spacing:-.03em;margin:28px 0 12px}
+p{max-width:78ch;margin:12px 0 22px}
+section{padding:clamp(12px,3vw,28px);background:white;border:1px solid #d5ddd9;border-radius:16px;margin:18px 0}
+button,select{font:inherit;color:inherit;padding:5px 10px;border:1px solid #ced8d2;border-radius:7px;background:white;cursor:pointer}
+button[aria-pressed=true]{background:#154f43;color:white;border-color:#154f43}
+.stats{border-bottom:1px solid #dae2dd;padding:20px 0 18px;font-size:14px;justify-content:start;gap:clamp(15px,5vw,64px)}
+.stats b{display:block;font:normal clamp(25px,3vw,35px) Georgia}
+small,.key,footer{font-size:14px;color:#425650}
+h2{font-size:18px;margin:22px 0 6px}
+.key{justify-content:start;gap:16px;margin-bottom:12px}
+i{border-radius:2px;display:inline-block;width:11px;height:11px;background:#147964}
+.miss{background:#bd522c}
+.row{display:grid;grid-template-columns:68px 1fr 85px;align-items:center;gap:12px;margin:14px 0}
+.track{background:#f4f4ef;height:18px;position:relative;border-radius:4px}
+.track:before{content:'';position:absolute;left:var(--threshold);height:30px;top:-6px;border-left:2px dashed #29302e}
+.track i{height:100%;display:block}
+.row span:last-child{text-align:right}
+#bins{display:grid;grid-template-columns:60px repeat(6,minmax(0,1fr));gap:5px;margin:12px 0;text-align:center;align-items:center}
+#bins span{font-size:14px}
+#bins b{font-weight:500;background:#deefe6;padding:10px 0;border-radius:4px}
+#bins b.hot{background:#fce0d4;color:#882a10}
+footer{padding-bottom:10px}
+@media(max-width:550px){.row{grid-template-columns:52px 1fr 64px;font-size:13px;gap:7px}#bins{grid-template-columns:44px repeat(6,minmax(0,1fr));gap:2px;font-size:12px}#bins span{font-size:11px}.stats>div{flex:1 0 42%}header{font-size:10px}}
+</style></head>
+<body><header><span>Relay / Engineering</span><span>Local benchmark</span></header>
+<h1>When does a reader see an edit?</h1>
+<p>Each writer adds one marker per second to the same paragraph. A live reader receives a notification, fetches the changes and merges them. The goal is to see 95% of edits in under half a second.</p>
+<section><nav><div><button data-n="50">50 writers</button> <button data-n="100">100 writers</button></div>
+<label>Refresh <select id="refresh"><option value="40">40 ms · Demo</option><option value="300">300 ms · Stress</option></select></label></nav>
+<div class="stats" aria-live="polite" id="stats"></div>
+<h2>Each 30-second trial</h2>
+<div class="key"><span><i></i> Under 500 ms</span><span><i class="miss"></i> 500 ms or more</span></div>
+<label>Measure <select id="metric"><option value="1">Post to reader · p95</option><option value="2">Schedule to reader · p95</option><option value="0">Post to receipt · p95</option></select></label>
+<div id="bars"></div>
+<small>The dashed line marks 500 ms. A trial passes when p95 stays below that line for both actual and scheduled starts. The second clock includes delays in the load generator.</small>
+<h2>Five-second windows</h2><small>p95 in milliseconds, grouped by the planned send time of each edit. The column heading is the start of the window.</small>
+<div id="bins"></div>
+</section>
+<footer>Three trials per setting. The top latency figures pool individual edits. No warm-up edits were discarded. One WebSocket reader and separate HTTP writers ran on the same laptop as two application servers. Browser rendering and internet latency are excluded. All writers and a fresh reader agreed on the final text in each trial.</footer>
+<script>
+const groups=/*DATA*/[]
+let n=50
+const el=id=>document.getElementById(id)
+const buttons=document.querySelectorAll('button')
+function draw(){
+  const data=groups.find(d=>d.writers===n && d.refresh===Number(el('refresh').value))
+  const {stat,trials}=data,metric=Number(el('metric').value),key=['ack','peer','scheduled'][metric]
+  for(const button of buttons)button.setAttribute('aria-pressed',String(Number(button.dataset.n)===n))
+  const values=[['Edits',stat.edits.toLocaleString('en')],['Save p95',Math.round(stat.ack.p95)+' ms'],['Reader p95',Math.round(stat.peer.p95)+' ms'],['Trials passed',trials.filter(t=>t.pass).length+' / 3']]
+  el('stats').innerHTML=values.map(([k,v])=>'<div><b>'+v+'</b>'+k+'</div>').join('')
+  const max=Math.max(600,...trials.map(t=>t[key]))*1.04
+  el('bars').style.setProperty('--threshold',50000/max+'%')
+  el('bars').innerHTML=trials.map(t=>'<div class="row"><span>Trial '+t.num+'</span><div class="track"><i class="'+(t[key]>=500?'miss':'')+'" style="width:'+100*t[key]/max+'%"></i></div><span>'+Math.round(t[key])+' ms</span></div>').join('')
+  el('bins').innerHTML='<span></span>'+[0,5,10,15,20,25].map(x=>'<span>'+x+'s</span>').join('')+trials.map(t=>'<span>Trial '+t.num+'</span>'+t.bins.map(b=>'<b class="'+(b[metric]>=500?'hot':'')+'">'+Math.round(b[metric])+'</b>').join('')).join('')
+}
+for(const button of buttons)button.onclick=()=>{n=Number(button.dataset.n);draw()}
+el('refresh').onchange=el('metric').onchange=draw
+if(groups.length)draw()
+</script></body></html>

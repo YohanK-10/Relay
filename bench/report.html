@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relay · Delivery under load</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:28px 5vw 48px;max-width:1160px;font:16px/1.5 system-ui,sans-serif;background:#faf9f6;color:#242422}
+header,.row,.keys{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #dcdad4;padding-bottom:18px;font-size:23px;font-weight:700;letter-spacing:-.7px}
+header small{margin-left:auto;font:600 12px system-ui;letter-spacing:.12em;color:#686863}
+h1{font-size:clamp(32px,5vw,52px);letter-spacing:-.05em;line-height:1.04;margin:36px 0 12px}
+p{color:#5d5b54;max-width:800px;margin:6px 0 24px}.row{justify-content:space-between}
+article{background:white;border:1px solid #dfded7;border-radius:16px;padding:24px}
+button,select{font:600 14px system-ui;background:white;border:1px solid #d3d1c9;border-radius:8px;padding:9px 14px;cursor:pointer;color:inherit}
+button[aria-pressed=true]{background:#252524;color:white;border-color:#252524}
+button+button{margin-left:4px}label,section,small{font-size:14px;color:#56554e}
+label select{margin-left:6px}svg{display:block;max-width:100%}#plot{width:100%;margin:16px 0}
+.keys{font-size:14px;font-weight:600;gap:22px}.keys span:before{display:inline-block;width:11px;height:11px;content:"";background:currentColor;border-radius:50%;margin-right:7px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:15px}
+th,td{text-align:right;border-top:1px solid #ecebe7;padding:10px 6px}th:first-child,td:first-child{text-align:left}
+thead th{font-weight:500;color:#67655e;font-size:13px}td:nth-child(3){font-weight:700}
+section{margin-top:22px}section p{margin-bottom:10px}
+@media(max-width:600px){article{padding:14px}table{font-size:12px}th,td{padding:8px 2px}label select{margin:6px 0}#plot{min-height:145px}header small{font-size:10px}button{padding:8px}}
+</style>
+<header><svg width="26" height="26" viewBox="0 0 32 32"><path fill="#eb542c" d="M1 14 9 2h22l-8 12zM1 30 9 18h22l-8 12z"/></svg>Relay <small>V1.0 / LOCAL EXPERIMENT</small></header>
+<h1>How long until a peer sees an edit?</h1>
+<p>One writer sends a change. The observer receives a live notification, reads the saved revision and verifies the Yjs content. Each line shows 100 edits in sequence.</p>
+<article>
+<div class="row"><div id="counts" aria-label="WebSocket connections"><button>10</button><button>100</button><button>1,000</button> <small>sockets</small></div>
+<label>Measure <select id="measure"><option value="peerMs">Verified peer read</option><option value="putMs">Writer acknowledgement</option><option value="observerHintMs">First observer notification</option><option value="allHintsMs">Last socket notification</option></select></label></div>
+<section class="keys"><span style="color:#245e72">One replica</span><span style="color:#cc471d">Two replicas</span></section>
+<svg id="plot" role="img"></svg>
+<table><thead><tr><th>Application</th><th>p50</th><th>p95</th><th>p99</th><th>Max</th></tr></thead><tbody id="results"></tbody></table>
+<small>All times in milliseconds from the start of the PUT. Lower is faster.</small>
+</article>
+<section>
+<p><strong>Scope</strong> · Two sessions for one account. Only the observer fetches the document. The other subscriptions receive revision notifications. These runs exclude editor debounce, screen paint and the CSRF request. Separate runs share a seeded pacing pattern.</p>
+<p id="setup"></p>
+<p>Both runs completed without a measured error. Host activity, JVM warm-up and Docker networking can affect the comparison. The samples cannot establish a capacity limit or predict performance over the internet.</p>
+</section>
+<script>
+const data=/*RESULTS*/
+const buttons=[...document.querySelectorAll('button')], select=document.querySelector('select'), plot=document.querySelector('#plot')
+let index=2
+const env=data[0].environment
+document.querySelector('#setup').textContent=env.cpu.trim()+' · '+env.logicalCpus+' logical CPUs · '+env.ramGiB+' GiB RAM · Node '+env.node+' · Seed '+data[0].seed
+function draw(){
+ const stages=data.map(d=>d.stages[index]),metric=select.value
+ buttons.forEach((b,i)=>b.setAttribute('aria-pressed',i===index))
+ const values=stages.map(s=>s.samples.map(x=>x[metric]))
+ const ceil=20*Math.ceil(Math.max(...values.flat())/20)
+ const w=Math.max(300,Math.round(plot.getBoundingClientRect().width)),h=w<560?200:250
+ const x=i=>43+i*(w-63)/99, y=v=>h-32-(h-52)*v/ceil
+ plot.setAttribute('viewBox','0 0 '+w+' '+h)
+ plot.setAttribute('aria-label',select.selectedOptions[0].text+' at '+buttons[index].textContent+' sockets')
+ let svg=''
+ for(let n=0;n<=4;n++){
+  let v=ceil*n/4
+  svg+='<path d="M43 '+y(v)+' H'+(w-20)+'" stroke="#e8e6e1"/><text x="34" y="'+(y(v)+4)+'" text-anchor="end">'+v+'</text>'
+ }
+ for(const i of [0,24,49,74,99]) svg+='<text x="'+x(i)+'" y="'+(h-8)+'" text-anchor="middle">'+(i+1)+'</text>'
+ plot.innerHTML='<g font-size="12" fill="#6a6964">'+svg+'</g>'+values.map((a,i)=>'<polyline stroke="'+['#245e72','#d34d20'][i]+'" stroke-linejoin="round" fill="none" stroke-width="2" points="'+a.map((v,j)=>x(j)+','+y(v)).join(' ')+'"/>').join('')
+ document.querySelector('#results').innerHTML=stages.map((s,i)=>'<tr><th>'+(i?'Two replicas':'One replica')+'</th>'+['p50','p95','p99','max'].map(q=>'<td>'+s.percentilesMs[metric][q].toFixed(2)+'</td>').join('')+'</tr>').join('')
+}
+buttons.forEach((b,i)=>b.onclick=()=>{index=i;draw()})
+select.onchange=draw
+window.onresize=draw
+draw()
+</script></html>
