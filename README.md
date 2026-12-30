@@ -4,9 +4,9 @@
 
 Write with other people in the same document. If your connection drops, keep typing. When you're back, everyone's edits come together. If one of the two servers crashes, the other carries on with the saved work.
 
-[![Two people edit the same document while one is offline, then their edits merge. A server is stopped, the other takes over, and the saved text is still there after signing in.](evidence/relay-launch.webp)](evidence/Relay-launch.mp4)
+https://github.com/user-attachments/assets/205e856f-67c4-4ee0-8db3-be038a3fdd0e
 
-**[▶ Watch the 49-second video](evidence/Relay-launch.mp4)** · [Try it](#run-it-on-your-computer) · [Test results](#what-the-tests-showed) · [How it works](#how-it-works)
+[Try it](#run-it-on-your-computer) · [Test results](#what-the-tests-showed) · [How it works](#how-it-works)
 
 The app in the video is real, including the server being stopped. The server cards are illustrations, and waiting times are shortened.
 
