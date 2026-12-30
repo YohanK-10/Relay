@@ -22,12 +22,11 @@ async function open(context, url) {
 }
 
 async function switchTo(page, account) {
-  const ready = page.waitForEvent('load');
-  await page.selectOption('#account', account);
-  await ready;
+  await page.click('#account');
+  await Promise.all([page.waitForEvent('load'),page.click('#accountMenu [value="'+account+'"]')]);
   await editor(page).waitFor();
   await saved(page);
-  assert.equal(await page.inputValue('#account'), account);
+  assert.equal(await page.locator('#account').getAttribute('value'), account);
   assert.equal(await page.inputValue('#title'), name);
 }
 

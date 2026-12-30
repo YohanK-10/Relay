@@ -35,9 +35,10 @@
     </div>
     <div id="landscape"></div>
   </section>
-  <button id="menu" aria-label="Toggle documents" aria-controls="sidebar">
+  <button id="menu" aria-label="Toggle documents" aria-controls="sidebar" aria-expanded="false">
     <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 4v16"/></svg>
   </button>
+  <div id="shade" aria-hidden="true"></div>
   <aside id="sidebar" aria-label="Workspace">
     <div class="brand">
       <svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#eb542c" d="M1 14 9 2h22l-8 12z"/><path fill="#df411b" d="M1 30 9 18h22l-8 12z"/></svg>Relay
@@ -56,16 +57,22 @@
       <a href="/?signin=1" id="signIn">Sign in</a>
       <button id="signOut" hidden>Sign out</button>
     </div>
-    <div class="profile">
-      <span id="avatar" aria-hidden="true">A</span>
-      <span class="profile-caption">Demo account</span>
-      <select id="account" aria-label="Switch demo account">
-        <option value="alice">Alice · Owner</option>
-        <option value="sam">Sam · Editor</option>
-        <option value="eve">Eve · Viewer</option>
-      </select>
-      <svg viewBox="0 0 24 24"><path d="m8 9 4-4 4 4m-8 6 4 4 4-4"/></svg>
-      <strong id="identity" hidden></strong>
+    <div id="switcher" hidden>
+      <button id="account" aria-haspopup="menu" aria-controls="accountMenu" aria-expanded="false" disabled>
+        <span class="face" aria-hidden="true"></span>
+        <span><small>Demo account</small><strong></strong></span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>
+      </button>
+      <div id="accountMenu" role="menu" aria-label="Switch demo account" hidden>
+        <button role="menuitemradio" tabindex="-1" value="alice"><span class="face" data-user="alice" aria-hidden="true">A</span><strong>Alice</strong><small>Owner</small></button>
+        <button role="menuitemradio" tabindex="-1" value="sam"><span class="face" data-user="sam" aria-hidden="true">S</span><strong>Sam</strong><small>Editor</small></button>
+        <button role="menuitemradio" tabindex="-1" value="eve"><span class="face" data-user="eve" aria-hidden="true">E</span><strong>Eve</strong><small>Viewer</small></button>
+      </div>
+    </div>
+    <div class="profile" hidden>
+      <span id="avatar" class="face" aria-hidden="true"></span>
+      <span class="profile-caption">Signed in</span>
+      <strong id="identity"></strong>
     </div>
   </aside>
   <main>
@@ -177,13 +184,29 @@
       </button>
     </footer>
   </main>
+  <dialog id="shareDialog" aria-labelledby="shareHeading">
+    <h2 id="shareHeading">Open a second tab</h2>
+    <p id="shareHelp"></p>
+    <label id="manualCopy" hidden>Copy the selected link
+      <input id="documentLink" readonly>
+    </label>
+    <div class="actions">
+      <button id="openPeer">Open as Sam</button>
+      <button id="copyDocument" class="secondary">Copy link</button>
+      <button id="closeShare" class="secondary">Close</button>
+    </div>
+  </dialog>
   <dialog id="teamDialog" aria-labelledby="teamHeading">
     <div class="history-head"><h2 id="teamHeading">Workspace team</h2><button class="secondary" id="closeTeam">Close</button></div>
     <div class="teamBody">
       <form id="inviteForm" hidden>
         <div class="inviteFields">
           <label>New username<input id="inviteName" placeholder="e.g. taylor" autocomplete="off" autocapitalize="none" pattern="[a-z][a-z0-9_\-]{2,31}" title="Start with a lowercase letter. Use 3–32 lowercase letters, digits, underscores or hyphens." required></label>
-          <label>Role<select id="inviteRole"><option value="viewer">Viewer</option><option value="editor">Editor</option></select></label>
+          <fieldset id="inviteRole" class="roles">
+            <legend>Role</legend>
+            <label><input type="radio" name="role" value="viewer" checked><span>Viewer</span></label>
+            <label><input type="radio" name="role" value="editor"><span>Editor</span></label>
+          </fieldset>
         </div>
         <button id="inviteSubmit">Create invite link</button>
         <p>Links work once for 24 hours. Creating another link for the same username cancels the previous one.</p>
@@ -202,12 +225,11 @@
     <h2 id="accessHeading">Manage access</h2>
     <div class="access-name" id="accessName"></div>
     <form id="accessForm">
-      <label id="accessField">Workspace role
-        <select id="accessRole">
-          <option value="editor">Editor</option>
-          <option value="viewer">Viewer</option>
-        </select>
-      </label>
+      <fieldset id="accessRole" class="roles">
+        <legend>Workspace role</legend>
+        <label><input type="radio" name="role" value="viewer"><span>Viewer</span></label>
+        <label><input type="radio" name="role" value="editor"><span>Editor</span></label>
+      </fieldset>
       <p id="accessHelp"></p>
       <button type="button" id="removeAccess">Remove from workspace</button>
       <div id="accessStatus" role="alert"></div>

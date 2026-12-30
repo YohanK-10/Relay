@@ -73,7 +73,7 @@ try {
   }
   const v=await open(a.url(),'eve')
   assert.equal(await a.innerText('.tiptap'),await v.innerText('.tiptap'))
-  assert.equal(await v.inputValue('#account'),'eve')
+  assert.equal(await v.locator('#account').getAttribute('value'),'eve')
   assert.equal(await v.locator('.tiptap').evaluate(el=>el.isContentEditable),false)
   assert.equal(await v.locator('#title').isEditable(),false)
   await shot(v,'A fresh browser loads both edits with read-only access.')

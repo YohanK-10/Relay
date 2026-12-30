@@ -7,7 +7,7 @@ import { identify, leave, profile, team } from './accounts.js'
 import { draftJournal, encode, decode } from './drafts.js'
 
 const $ = id => document.getElementById(id)
-let account, auth
+let account, auth, closeSidebar
 const lock = (key, fn) => navigator.locks ? navigator.locks.request(key, fn) : fn()
 let paused = false, writable = false, documents = [], active, busy = false, timer
 let room, mode='connecting', announced=0, denied=false
@@ -165,6 +165,7 @@ function mount(row) {
   $('title').readOnly=!writable
   controls.forEach(b=>b.disabled=!writable)
   $('newDoc').disabled=!writable
+  $('account').disabled=false
   details(active.editor)
   refreshTitle()
   revision()
@@ -378,19 +379,17 @@ async function sync() {
   }
 }
 async function navigate(id, user) {
-  document.body.classList.remove('menu-open')
+  closeSidebar()
   if (id===active?.id && !user) return
   if (paused || active?.dirty) {
     $('notice').textContent='Reconnect and wait for your changes to save before switching.'
     if (!paused) schedule(0)
-    $('account').value=account
     return
   }
   if (user) sessionStorage.relayAccount=user
   history.replaceState(null,'','#'+id)
   location.reload()
 }
-$('account').onchange=e=>navigate(active.id,e.target.value)
 $('title').oninput=()=>{
   if (!writable) return
   active.doc.getMap('meta').set('title',$('title').value.trim()||'Untitled')
@@ -399,7 +398,6 @@ $('title').oninput=()=>{
 $('title').onblur=()=>{ if (active) $('title').value=active.doc.getMap('meta').get('title') }
 $('title').onkeydown=e=>{if(e.key==='Enter')active.editor.commands.focus('start')}
 $('search').oninput=list
-$('menu').onclick=()=>document.body.classList.toggle('menu-open')
 $('newDoc').onclick=async()=>{
   if (!writable || paused || active?.dirty) return error(Error('Wait for your document to sync before creating another.'))
   $('newDoc').disabled=true
@@ -431,35 +429,53 @@ for (const b of controls) {
     operations[b.dataset.cmd]().run()
   }
 }
-$('share').onclick=()=>{
-  if (!auth) {
-    const url=location.origin+'/'+location.hash
-    navigator.clipboard.writeText(url).then(()=>{
-      $('notice').textContent='Link copied. Only workspace members can open it.'
-    }).catch(()=>prompt('Copy document link',url))
-    return
+$('share').onclick=async()=>{
+  const modal=$('shareDialog'), link=$('documentLink')
+  const peer=account==='sam'?'Alice':'Sam'
+  const url=location.origin+'/'+location.hash
+  $('openPeer').hidden=!auth
+  $('openPeer').textContent='Open as '+peer
+  $('openPeer').onclick=()=>{
+    window.open('/?as='+peer.toLowerCase()+location.hash,'_blank','noopener')
+    modal.close()
   }
-  const modal=document.createElement('dialog')
-  modal.innerHTML='<h2>Open a second tab</h2><p>Try editing as Sam while Alice is offline. This demo link works on this computer while Relay is running.</p><button>Open as Sam</button> <button class="secondary">Copy link</button> <button class="secondary">Close</button>'
-  const [open,copy,close]=modal.querySelectorAll('button')
-  open.onclick=()=>{window.open('/?as=sam'+location.hash,'_blank','noopener'); modal.close()}
-  copy.onclick=async()=>{try{await navigator.clipboard.writeText(location.href);copy.textContent='Copied'}catch{prompt('Copy local link',location.href)}}
-  close.onclick=()=>modal.close()
-  modal.onclose=()=>modal.remove()
-  document.body.append(modal)
-  modal.showModal()
+  $('shareHeading').textContent=auth?'Open a second tab':'Share document'
+  $('shareHelp').textContent=auth
+    ? 'Edit the same document as '+peer+' in another tab. This demo link works on this computer while Relay is running.'
+    : 'Only workspace members can open this link.'
+  $('manualCopy').hidden=true
+  $('copyDocument').textContent='Copy link'
+  $('closeShare').onclick=()=>modal.close()
+  link.onclick=()=>link.select()
+  const copy=async()=>{
+    try {
+      await navigator.clipboard.writeText(url)
+      if (modal.open) $('copyDocument').textContent='Copied'
+      else if (!auth) $('notice').textContent='Link copied. Only workspace members can open it.'
+    } catch {
+      if (auth && !modal.open) return
+      $('manualCopy').hidden=false
+      link.value=url
+      if (!modal.open) modal.showModal()
+      link.select()
+    }
+  }
+  $('copyDocument').onclick=copy
+  if (auth) modal.showModal()
+  else await copy()
 }
 async function start() {
   const identity=await identify()
   if (!identity) return
   account=identity.account
   if (identity.fixture) auth='Basic ' + btoa(account + ':' + account + '-local-only')
-  if (auth && location.search==='?as=sam') {
-    sessionStorage.relayAccount='sam'
+  if (auth && ['?as=sam','?as=alice'].includes(location.search)) {
+    sessionStorage.relayAccount=new URLSearchParams(location.search).get('as')
     location.replace('/'+location.hash)
     return
   }
-  profile({...identity,write,unsaved:()=>paused || active?.dirty})
+  closeSidebar=profile({...identity,write,unsaved:()=>paused || active?.dirty,
+    switchTo:user=>navigate(active.id,user)})
   const me=await request('me')
   team(me,request,write)
   writable=me.role==='owner'||me.role==='editor'

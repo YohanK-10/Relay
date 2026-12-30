@@ -45,14 +45,7 @@ input::placeholder { color: #777772; opacity: 1 }
 .doc svg { width: 17px; height: 17px; color: #7e7e78 }
 .doc.active, .doc.active:not(:disabled):hover { color: #aa3716; background: var(--tint); font-weight: 600 }
 .doc.active svg { color: #d64d23 }
-.profile { flex: none; display: grid; grid-template-columns: 35px minmax(0,1fr) 18px; column-gap: 11px; padding: 18px 7px; border-top: 1px solid var(--edge); margin-top: 12px; align-items: center; position: relative; cursor: pointer }
-#avatar { display: grid; place-items: center; border-radius: 50%; width: 35px; height: 35px; background: #f8caba; color: #732f1e; font-weight: 630; font-size: 14px; grid-area: 1/1/3/2 }
-.profile:has(option[value=sam]:checked) #avatar { background: #c7e3dd; color: #20534b }
-.profile:has(option[value=eve]:checked) #avatar { background: #d6cff0; color: #4a387b }
-.profile-caption { color: var(--quiet); font-size: 11px; pointer-events: none; grid-area: 1/2/2/3 }
-#account { grid-area: 2/2/3/4; width: 100%; font-size: 14px; font-weight: 575; appearance: none; padding-right: 18px }
-.profile svg { grid-area: 1/3/3/4; color: var(--quiet) }
-#menu { display: none }
+#menu, #shade { display: none }
 header, footer { flex: none; display: flex; align-items: center; gap: 12px; padding: 0 clamp(20px, 2.4vw, 42px) }
 header { height: var(--bar); border-bottom: 1px solid var(--edge); font-size: 13px }
 .breadcrumb { flex: 1; display: flex; min-width: 0; align-items: center; color: var(--quiet); gap: 12px; font-size: 14px }
@@ -102,8 +95,13 @@ dialog::backdrop { background: #2424224d; backdrop-filter: blur(3px) }
 dialog h2, dialog h3 { margin: 0 0 10px; letter-spacing: -.025em }
 dialog p { color: var(--quiet); margin: 10px 0 17px; line-height: 1.6 }
 dialog input:not([type=checkbox],[type=radio]), dialog select { display: block; width: 100%; border: 1px solid #d5d4ce; padding: 10px; border-radius: 7px; margin: 8px 0 16px }
-dialog .actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 18px }
-dialog button + button { margin-left: 6px }
+dialog .actions { display: flex; flex-wrap:wrap; justify-content: flex-end; gap: 9px; margin-top: 18px }
+#shareDialog .actions { justify-content:flex-start }
+@media (max-width:420px) {
+  #shareDialog .actions { display:grid; grid-template-columns:1fr 1fr }
+  #shareDialog .actions button:first-child { grid-column:1/-1 }
+  dialog .actions button { min-height:42px }
+}
 @media (max-width: 1040px) {
   article { width: 89% }
   header { gap: 8px }
@@ -118,6 +116,7 @@ dialog button + button { margin-left: 6px }
   header { padding: 0 14px 0 57px }
   aside { display: none; position: fixed; inset: 0 auto 0 0; width: min(298px, 90vw); z-index: 3 }
   .menu-open aside { display: flex; box-shadow: 6px 0 42px #21191225 }
+  .menu-open #shade { display:block; position:fixed; inset:0; z-index:2; background:#24242242 }
   .brand { padding-left: 46px }
   #newDoc { margin-top: 9px }
   .canvas { overscroll-behavior: contain }

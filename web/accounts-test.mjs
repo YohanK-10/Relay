@@ -45,7 +45,7 @@ try {
   await owner.waitForSelector('#members > div')
   await owner.screenshot({path:'evidence/team.png',animations:'disabled'})
   await owner.fill('#inviteName',username)
-  await owner.selectOption('#inviteRole','viewer')
+  await owner.check('#inviteRole [value=viewer]')
   await owner.click('#inviteSubmit')
   await owner.waitForFunction(()=>!!document.querySelector('#inviteLink')?.value)
   const url=await owner.inputValue('#inviteLink')
@@ -104,7 +104,7 @@ try {
 
   const editor='writer_'+randomUUID().slice(0,8)
   await owner.fill('#inviteName',editor)
-  await owner.selectOption('#inviteRole','editor')
+  await owner.check('#inviteRole [value=editor]')
   await owner.click('#inviteSubmit')
   await owner.waitForFunction(()=>!!document.querySelector('#inviteLink')?.value)
   const invite=await owner.inputValue('#inviteLink')

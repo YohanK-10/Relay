@@ -98,7 +98,7 @@ Use Java 21+, Maven, Node.js 22+ and Chrome for browser tests. First launch down
 1. From this directory run `npm ci`, `npm run build` and `mvn test`.
 2. Open the Maven project in IntelliJ and run [LocalRelay](src/test/java/dev/relay/LocalRelay.java) from the test sources. Alternatively, on Windows use `./RUN-DEMO.ps1` from PowerShell to build, test and launch in one step.
 3. Visit [Relay on loopback](http://127.0.0.1:18743/). Allow time for database initialization. The first owner visit creates four example documents.
-4. Choose **Share → Open as Sam**. In Alice's tab select **Test offline** and add a sentence. In Sam's tab add a different sentence and wait for **Saved**. Reconnect Alice and compare both tabs. Switch to Eve to inspect the read-only result.
+4. Choose **Share → Open as Sam**. In Alice's tab select **Test offline** and add a sentence. In Sam's tab add a different sentence and wait for **Saved**. Reconnect Alice and compare both tabs. Open **Demo account** in the sidebar and choose **Eve** to inspect the read-only result.
 5. Stop the launcher to discard the database. Start again for a clean workspace. Reopen the root URL instead of an old document link.
 
 Click the initials next to **Saved** to see who is connected to this document. The same account counts once across tabs. **Polling** means the live channel is down but HTTP sync can still work. **Saved locally** means a draft has yet to reach PostgreSQL.
@@ -187,6 +187,7 @@ During the second WebSocket sample the reader made ten document GETs and the wri
 | Check | Reproduce | Observed locally |
 |---|---|---|
 | [Cursor and selection](evidence/cursors.png) | [Chrome test](web/cursors-test.mjs) | The highlight follows text wrapping at 320 px. Blur and disconnect clear the cursor without changing history. |
+| [Account switcher](evidence/account-switcher.png) and [invitations](evidence/team.png) | [Chrome test](web/menus-test.mjs) | Keyboard selection, blocked offline switches, narrow screens, invite defaults and manual link copying when clipboard access fails. |
 | [Owner controls](evidence/manage-access.png) | [Chrome test](web/team-test.mjs) | An open editor changes to read-only after downgrade. Mobile promotion, canceled removal and confirmed removal are covered. |
 | [Incremental history](web/delta-test.mjs) | `node --env-file=.env web/delta-test.mjs --interrupt-worker` | Worker interruption preserves the old revision. Exact replay, simultaneous edits, 70 reconstructed revisions, downgrade and lost responses are checked against both servers. |
 | [Data integrity](src/test/java/dev/relay/IntegrityTest.java) and [save queue](src/test/java/dev/relay/SaveQueueTest.java) | `mvn test` | Failed archive rollback including a rejected second row, queue ordering, concurrent writers, exact replay, wrong author, stable cursors, cross-workspace isolation and session invalidation on restart. |

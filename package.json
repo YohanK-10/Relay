@@ -5,7 +5,7 @@
   "scripts": {
     "build": "esbuild web/app.js --bundle --minify --outfile=src/main/resources/static/app.js --legal-comments=linked && esbuild worker/server.mjs --bundle --platform=node --format=esm --outfile=target/worker.mjs",
     "test": "node web/verify.mjs",
-    "test:browser": "node web/live-test.mjs && node web/verify.mjs && node web/network.mjs && node web/recovery.mjs && node web/drafts-test.mjs && node web/notes-test.mjs && node web/accounts-test.mjs && node web/accounts-mobile.mjs && node web/team-test.mjs && node web/cursors-test.mjs"
+    "test:browser": "node web/menus-test.mjs && node web/live-test.mjs && node web/verify.mjs && node web/network.mjs && node web/recovery.mjs && node web/drafts-test.mjs && node web/notes-test.mjs && node web/accounts-test.mjs && node web/accounts-mobile.mjs && node web/team-test.mjs && node web/cursors-test.mjs"
   },
   "dependencies": {
     "@ffmpeg-installer/ffmpeg": "^1.1.0",

@@ -21,15 +21,57 @@ body.auth { display:block; overflow:auto }
 .teamBar { display:flex; align-items:center; justify-content:space-between; padding:14px 0 0 }
 .teamBar button, .teamBar a { padding:9px 10px; text-decoration:none }
 #signOut { font-size:13px; color:var(--quiet) }
-#sidebar .profile { margin-top:4px }
-.profile:has(#account[hidden]) { cursor:default; grid-template-columns:35px minmax(0,1fr) }
+#sidebar { overflow-y:auto; overscroll-behavior:contain }
+.profile, #switcher { flex:none; margin-top:4px; border-top:1px solid var(--edge); padding:8px 0 max(10px,env(safe-area-inset-bottom)) }
+.profile, #account { display:grid; grid-template-columns:35px minmax(0,1fr); align-items:center; column-gap:11px; text-align:left }
+.profile { padding:18px 7px }
+#avatar, #account .face { grid-area:1/1/3/2; width:35px; height:35px; font-size:14px }
+#account .face { grid-row:1 }
+.profile-caption, #switcher small { font-size:12px; font-weight:450; color:var(--quiet) }
 .profile-caption, #members small { text-transform:capitalize }
-#identity { grid-area:2/2; overflow:hidden; text-overflow:ellipsis }
+#identity { grid-area:2/2; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+#switcher { display:flex; flex-direction:column-reverse; gap:6px }
+#account { width:100%; padding:8px 7px; grid-template-columns:35px minmax(0,1fr) 18px }
+#account small, #account strong { display:block }
+#switcher strong { font-weight:600 }
+#account svg { color:var(--quiet) }
+#account[aria-expanded=true] { background:#eeede9 }
+#account[aria-expanded=true] svg { transform:rotate(180deg) }
+#accountMenu { background:white; border:1px solid var(--edge); box-shadow:0 3px 12px #2424220d; padding:5px; border-radius:13px }
+#accountMenu button { width:100%; padding:6px 9px; display:grid; grid-template-columns:32px 1fr 18px; text-align:left; gap:0 10px; line-height:1.35 }
+#accountMenu .face { grid-row:1/3; height:32px; width:32px }
+#accountMenu small { grid-column:2 }
+#accountMenu [aria-checked=true] { background:var(--tint) }
+#accountMenu [aria-checked=true]::after { content:""; grid-area:1/3/3/4; width:5px; height:10px; border:solid var(--accent); border-width:0 2px 2px 0; transform:rotate(45deg); justify-self:center }
+#accountMenu button:focus-visible { outline-offset:-2px }
+@media (max-height:530px) {
+  #sidebar:has(#account[aria-expanded=true]) > :is(#newDoc,.search,.section-title,#docs) { display:none }
+  #sidebar:has(#account[aria-expanded=true]) .teamBar { margin-top:auto; padding-top:0 }
+  #accountMenu button { padding-block:4px }
+  #switcher { padding-block:4px }
+  .section-title { margin-top:10px }
+  #newDoc { margin-block:3px 6px }
+  #docs { min-height:48px }
+}
 #teamDialog { width:min(520px,94vw); padding:0; max-height:90dvh }
 #teamDialog .history-head { border-bottom:1px solid var(--edge); position:sticky; top:0; background:white; z-index:1 }
 .teamBody { padding:22px }
-.inviteFields { display:grid; grid-template-columns:minmax(0,1fr) 112px; gap:12px }
-#inviteForm select, #inviteForm input { font-weight:400; height:42px }
+.inviteFields { display:grid; grid-template-columns:minmax(0,1fr) 172px; gap:12px }
+#inviteForm input:not([type=radio]) { font-weight:400; height:42px }
+.roles { margin:0; padding:3px; border:1px solid var(--edge); background:#f2f2ef; border-radius:10px; min-width:0; display:grid; grid-template-columns:1fr 1fr; gap:3px; align-self:start; position:relative; margin-top:28px }
+.roles legend { position:absolute; left:0; bottom:calc(100% + 9px); font-size:14px; font-weight:600; padding:0 }
+.roles label { position:relative; cursor:pointer }
+.roles input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer }
+.roles span { display:flex; align-items:center; justify-content:center; gap:6px; height:34px; font-size:13px; font-weight:550; color:#595854; border-radius:7px }
+.roles label:hover :not(:checked) + span { background:#e9e9e5 }
+.roles :checked + span { background:white; color:var(--ink); box-shadow:0 1px 3px #241c1524 }
+.roles :checked + span::before { content:""; width:4px; height:8px; border:solid var(--accent); border-width:0 2px 2px 0; transform:rotate(45deg) translateY(-1px) }
+.roles :focus-visible + span { outline:2px solid #ec7950; outline-offset:0 }
+.roles:disabled { opacity:.6 }
+@media (forced-colors:active) {
+  .roles :checked + span, #accountMenu [aria-checked=true] { border:2px solid Highlight }
+  .roles :focus-visible + span { outline:2px dashed ButtonText }
+}
 #inviteForm p, #teamStatus { font-size:13px }
 #grant { display:flex; gap:10px; align-items:center }
 #grant label { flex:1; min-width:0 }
@@ -51,8 +93,8 @@ body.auth { display:block; overflow:auto }
 #members small { margin-left:auto; color:var(--quiet); font-size:13px; font-weight:400 }
 #accessDialog { width:min(390px,94vw) }
 #accessDialog .access-name { font-size:16px; font-weight:550; margin:3px 0 22px; overflow-wrap:anywhere }
-#accessField { font-size:13px; color:var(--quiet) }
-#accessRole { color:var(--ink); margin-bottom:8px; font-size:15px }
+#accessForm { display:flow-root }
+#accessRole span { font-size:14px }
 #accessHelp { min-height:44px }
 #accessStatus { color:#a8320d; margin-top:10px }
 #accessDialog .actions { padding-top:16px; border-top:1px solid var(--edge) }
@@ -69,4 +111,10 @@ body.auth { display:block; overflow:auto }
   #members > div { gap:8px; padding:10px 0 }
   #members .face { width:28px; height:28px }
   #teamDialog .secondary { min-height:36px }
+}
+@media (max-width:480px) {
+  .inviteFields { grid-template-columns:1fr; gap:0; margin-bottom:16px }
+  .roles span { height:38px; font-size:14px }
+  #inviteSubmit { width:100%; min-height:42px }
+  #accessDialog { padding:20px }
 }

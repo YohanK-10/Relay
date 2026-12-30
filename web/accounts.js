@@ -41,7 +41,8 @@ export async function identify() {
   if (invite === null) {
     if (session.username) return {account:session.username, fixture:false}
     if (session.demo && !new URLSearchParams(location.search).has('signin')) {
-      return {account:sessionStorage.relayAccount || 'alice', fixture:true}
+      const saved=sessionStorage.relayAccount
+      return {account:['alice','sam','eve'].includes(saved) ? saved : 'alice', fixture:true}
     }
   }
   // Signing in navigates to the same address with its fragment, which the browser
@@ -86,28 +87,93 @@ export async function identify() {
   }
 }
 
-export function profile({account,fixture,write,unsaved}) {
+function demoSwitcher(account, switchTo) {
+  const trigger=$('account'), menu=$('accountMenu'), items=[...menu.children]
+  const current=items.find(item=>item.value===account)
+  const avatar=trigger.querySelector('.face')
+  avatar.dataset.user=account
+  avatar.textContent=current.querySelector('.face').textContent
+  trigger.querySelector('strong').textContent=current.querySelector('strong').textContent+' · '+current.querySelector('small').textContent
+  trigger.value=account
+  trigger.setAttribute('aria-label','Switch demo account, '+trigger.querySelector('strong').textContent)
+  const close=()=>{
+    menu.hidden=true
+    trigger.setAttribute('aria-expanded','false')
+  }
+  const open=item=>{
+    menu.hidden=false
+    trigger.setAttribute('aria-expanded','true')
+    item.focus()
+  }
+  for (const item of items) {
+    item.setAttribute('aria-checked',String(item===current))
+    item.onclick=()=>{
+      close()
+      trigger.focus()
+      if (item!==current) switchTo(item.value)
+    }
+  }
+  trigger.onclick=()=>menu.hidden ? open(current) : close()
+  trigger.onkeydown=e=>{
+    if (e.key!=='ArrowUp' && e.key!=='ArrowDown') return
+    e.preventDefault()
+    open(e.key==='ArrowDown'?items[0]:items.at(-1))
+  }
+  menu.onkeydown=e=>{
+    if (e.key==='Escape' || e.key==='Tab') {
+      e.stopPropagation()
+      close()
+      trigger.focus()
+      return
+    }
+    const index=items.indexOf(e.target)
+    const next={ArrowDown:(index+1)%items.length,ArrowUp:(index+items.length-1)%items.length,
+      Home:0,End:items.length-1}[e.key]
+    if (next===undefined) return
+    e.preventDefault()
+    items[next].focus()
+  }
+  document.addEventListener('click',e=>{
+    if (!$('switcher').contains(e.target)) close()
+  })
+  return close
+}
+
+export function profile({account,fixture,write,unsaved,switchTo}) {
   $('avatar').textContent=account[0].toUpperCase()
   $('signIn').hidden=!fixture
   $('signOut').hidden=fixture
-  $('account').hidden=!fixture
-  $('account').value=account
-  $('identity').hidden=fixture
+  $('switcher').hidden=!fixture
+  document.querySelector('.profile').hidden=fixture
+  const closeSwitcher=fixture ? demoSwitcher(account,switchTo) : ()=>{}
+  const compact=matchMedia('(max-width: 820px)')
+  function drawer(open) {
+    const wasOpen=document.body.classList.contains('menu-open')
+    closeSwitcher()
+    document.body.classList.toggle('menu-open',open)
+    $('menu').setAttribute('aria-expanded',String(open))
+    document.querySelector('main').inert=open
+    if (wasOpen && !open && compact.matches) $('menu').focus()
+  }
+  $('menu').onclick=()=>drawer(!document.body.classList.contains('menu-open'))
+  $('shade').onclick=()=>drawer(false)
+  compact.onchange=()=>drawer(false)
+  document.addEventListener('keydown',e=>{
+    if (e.key==='Escape' && document.body.classList.contains('menu-open') && !document.querySelector('dialog[open]')) drawer(false)
+  })
   if (!fixture) {
-    document.querySelector('.profile svg').setAttribute('hidden','')
-    document.querySelector('.profile-caption').textContent='Signed in'
     $('identity').textContent=account
     $('signOut').onclick=async()=>{
       if (unsaved()) {
         $('notice').textContent='Reconnect and wait for your changes to save before signing out.'
-        document.body.classList.remove('menu-open')
+        drawer(false)
         return
       }
       try {
         await write('logout','POST')
       } catch {
         $('notice').textContent='Could not sign out. Reconnect and try again.'
-        document.body.classList.remove('menu-open')
+        drawer(false)
         return
       }
       try { localStorage.setItem('relay-logout',crypto.randomUUID()) } catch { /* Storage may be disabled. */ }
@@ -116,11 +182,12 @@ export function profile({account,fixture,write,unsaved}) {
     window.addEventListener('storage',e=>{ if(e.key==='relay-logout') leave() })
   }
   document.body.classList.remove('booting')
+  return ()=>drawer(false)
 }
 
 export function team(me, request, write) {
   const dialog=$('teamDialog'), status=$('teamStatus'), link=$('inviteLink')
-  if (!$('identity').hidden) document.querySelector('.profile-caption').textContent=me.role
+  document.querySelector('.profile-caption').textContent=me.role
   const clear=()=>{
     link.value=''
     $('grant').hidden=true
@@ -128,12 +195,12 @@ export function team(me, request, write) {
     status.textContent=''
   }
   $('inviteForm').hidden=me.role!=='owner'
-  const search=$('memberSearch'), access=$('accessDialog'), roleSelect=$('accessRole')
+  const search=$('memberSearch'), access=$('accessDialog'), roleSelect=$('accessForm').elements.namedItem('role')
   const save=$('saveAccess'), remove=$('removeAccess'), cancel=$('cancelAccess')
   let members=[], selected, deleting=false, saving=false, sequence=0
 
   function showAccess() {
-    $('accessField').hidden=deleting
+    $('accessRole').hidden=deleting
     remove.hidden=deleting
     $('accessHelp').textContent=deleting
       ? 'This ends access to every document in the workspace. Saved edits and the account name are kept. You cannot undo removal here.'
@@ -143,7 +210,7 @@ export function team(me, request, write) {
     save.textContent=deleting?'Remove access':'Save role'
     save.classList.toggle('danger',deleting)
     save.disabled=saving || (!deleting && roleSelect.value===selected.role)
-    roleSelect.disabled=remove.disabled=cancel.disabled=saving
+    $('accessRole').disabled=remove.disabled=cancel.disabled=saving
   }
   function manage(member) {
     selected=member
@@ -200,7 +267,7 @@ export function team(me, request, write) {
     } catch(e) { if (current===sequence) $('memberCount').textContent=e.message }
   }
   search.oninput=renderMembers
-  roleSelect.onchange=showAccess
+  $('accessRole').onchange=showAccess
   cancel.onclick=()=>access.close()
   access.oncancel=e=>{ if (saving) e.preventDefault() }
   remove.onclick=()=>{
@@ -250,11 +317,12 @@ export function team(me, request, write) {
   $('inviteForm').onsubmit=async e=>{
     e.preventDefault()
     clear()
-    const username=$('inviteName').value, role=$('inviteRole').value
+    const roles=$('inviteForm').elements.namedItem('role')
+    const username=$('inviteName').value, role=roles.value
     $('inviteSubmit').disabled=true
     try {
       const response=await write('invitations','POST',{username,role})
-      if (!dialog.open || username!==$('inviteName').value || role!==$('inviteRole').value) return
+      if (!dialog.open || username!==$('inviteName').value || role!==roles.value) return
       link.value=location.origin+'/#invite='+response.token
       $('grant').hidden=false
       status.textContent='Send this link only to '+username+' ('+role+').'
