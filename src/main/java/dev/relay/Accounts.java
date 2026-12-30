@@ -9,6 +9,7 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ApplicationEventPublisher;
@@ -81,6 +82,48 @@ class Accounts implements UserDetailsService {
     }
 
     record Invitation(String token, String username, String role, OffsetDateTime expiresAt) {}
+    record Preview(String username, String role, String invitedBy) {}
+    record Pending(UUID invitationId, String username, String role, OffsetDateTime expiresAt) {}
+
+    Preview preview(String token) {
+        if (token == null || !token.matches("[A-Za-z0-9_-]{43}")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        return jdbc.sql("""
+                SELECT username, role, invited_by FROM workspace_invitations
+                WHERE workspace_id = ? AND token_hash = ? AND expires_at > clock_timestamp()
+                """).params(WORKSPACE, digest(token)).query(Preview.class).optional()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST));
+    }
+
+    @Transactional
+    public List<Pending> pending(String actor) {
+        requireOwner(actor);
+        return jdbc.sql("""
+                SELECT invitation_id, username, role, expires_at FROM workspace_invitations
+                WHERE workspace_id = ? AND expires_at > clock_timestamp() ORDER BY expires_at DESC
+                """).param(WORKSPACE).query(Pending.class).list();
+    }
+
+    @Transactional
+    public void cancel(String actor, UUID id) {
+        requireOwner(actor);
+        int changed = jdbc.sql("""
+                DELETE FROM workspace_invitations WHERE workspace_id = ? AND invitation_id = ?
+                """).params(WORKSPACE, id).update();
+        if (changed != 1) throw new ResponseStatusException(HttpStatus.CONFLICT);
+    }
+
+    @Transactional
+    public Invitation replace(String actor, UUID id) {
+        requireOwner(actor);
+        var old = jdbc.sql("""
+                SELECT username, role FROM workspace_invitations
+                WHERE workspace_id = ? AND invitation_id = ? AND expires_at > clock_timestamp() FOR UPDATE
+                """).params(WORKSPACE, id).query(DocumentStore.Member.class).optional()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT));
+        return invite(actor, old.username(), old.role());
+    }
 
     private void requireOwner(String actor) {
         boolean owner = jdbc.sql("""
@@ -144,12 +187,13 @@ class Accounts implements UserDetailsService {
         random.nextBytes(bytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         OffsetDateTime expiry = jdbc.sql("""
-                INSERT INTO workspace_invitations (workspace_id, username, role, token_hash, expires_at)
-                VALUES (?, ?, ?, ?, clock_timestamp() + interval '24 hours')
+                INSERT INTO workspace_invitations (workspace_id, username, role, token_hash, expires_at, invited_by)
+                VALUES (?, ?, ?, ?, clock_timestamp() + interval '24 hours', ?)
                 ON CONFLICT (workspace_id, username) DO UPDATE
-                SET role = EXCLUDED.role, token_hash = EXCLUDED.token_hash, expires_at = EXCLUDED.expires_at
+                SET role = EXCLUDED.role, token_hash = EXCLUDED.token_hash, expires_at = EXCLUDED.expires_at,
+                    invited_by = EXCLUDED.invited_by, invitation_id = EXCLUDED.invitation_id
                 RETURNING expires_at
-                """).params(WORKSPACE, username, role, digest(token)).query(OffsetDateTime.class).single();
+                """).params(WORKSPACE, username, role, digest(token), actor).query(OffsetDateTime.class).single();
         // Check after locking the invitation row. If acceptance won the race,
         // this transaction rolls back without issuing another usable link.
         if (RESERVED.contains(username) || jdbc.sql("""

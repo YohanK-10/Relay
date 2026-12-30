@@ -13,7 +13,7 @@ try {
   await page.screenshot({path:'.local/mobile.png'})
   assert(await page.evaluate(()=>document.body.scrollWidth <= innerWidth))
   await page.click('#menu')
-  await page.locator('.doc').filter({hasText:/^Field test \d+$/}).first().click()
+  await page.locator('.doc').filter({hasText:/^Field test \d+/}).first().click()
   await page.waitForFunction(()=>document.querySelector('#title').value.startsWith('Field test '))
   await saved(page)
   const url=page.url()

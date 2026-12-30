@@ -221,7 +221,7 @@ class LiveDocuments extends TextWebSocketHandler implements SubProtocolCapable {
         var members = jdbc.sql("""
                 SELECT m.username, d.version, m.role FROM documents d
                 JOIN workspace_members m ON m.workspace_id = d.workspace_id
-                WHERE d.id = :id AND d.workspace_id = :workspace AND m.username IN (:users)
+                WHERE d.id = :id AND d.workspace_id = :workspace AND m.username IN (:users) AND d.trashed_at IS NULL
                 """)
                 .param("id", id).param("workspace", DocumentStore.WORKSPACE).param("users", users)
                 .query((rs, i) -> new Member(rs.getString(1), rs.getLong(2), rs.getString(3))).list();

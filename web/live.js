@@ -2,10 +2,10 @@ import {cursorLayer,ink} from './cursors.js'
 
 const $ = id => document.getElementById(id)
 const labels = {
-  live: 'WebSocket connected. This list shows accounts with the document open. Saving to the server is tracked separately.',
-  poll: 'Checking for changes every two seconds. Presence is unavailable in polling mode.',
-  connecting: 'Connecting to the document. Changes can still be saved over HTTP.',
-  offline: 'Live updates are paused. Reconnect to merge pending changes.',
+  live: 'You’re seeing changes as they happen. This list shows who has the document open.',
+  poll: 'Checking for changes every two seconds. Relay can’t show who else is here right now.',
+  connecting: 'Connecting to live updates. You can still edit if you have permission.',
+  offline: 'Reconnect to see other people’s changes.',
   denied: 'This account no longer has access to this document.'
 }
 function face(user) {
@@ -43,7 +43,7 @@ export function liveRoom({account,editor,ticket,versionChanged,transportChanged,
       $('faces').append(extra)
     }
     $('liveLabel').textContent=mode==='live'?count+' online':
-      ({poll:'Polling',connecting:'Joining…',offline:'Paused',denied:'Access lost'})[mode]
+      ({poll:'Checking for updates',connecting:'Connecting…',offline:'Offline',denied:'Access lost'})[mode]
     button.title=(names.join(', ')||labels[mode])+(count>names.length?' and '+(count-names.length)+' more':'')
     button.setAttribute('aria-label','Connection and collaborators. '+button.title)
     $('transportDetail').textContent=(count>names.length?'Showing '+names.length+' of '+count+' accounts. ':'')+labels[mode]

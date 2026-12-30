@@ -82,12 +82,14 @@ try {
     const content=await alice.innerText(body)
     const source=await (await alice.request.get('/api/documents/'+original.slice(1))).json()
     assert(source.content.startsWith('y1:'))
-    const expected=title+' (revision '+source.version+')'
+    const expected=title+' (version '+source.version+')'
     await append(alice,' Later change only in the original.')
     await alice.click('#history')
     await alice.waitForSelector('#copyVersion:not([disabled])')
-    await alice.click('#timeline [data-version="'+source.version+'"]')
-    await alice.locator('#byline').filter({hasText:'Revision '+source.version+' ·'}).waitFor()
+    const sourceButton=alice.locator('#timeline [data-version="'+source.version+'"]')
+    if (!await sourceButton.isVisible()) await alice.click('#timeline details:has([data-version="'+source.version+'"]) summary')
+    await sourceButton.click()
+    await alice.locator('#byline').filter({hasText:'Version '+source.version+' ·'}).waitFor()
     await alice.click('#copyVersion')
     await alice.waitForURL(url=>url.hash!==original)
     await saved(alice)

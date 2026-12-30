@@ -21,10 +21,14 @@ async function workspace(page,user,role) {
   assert.equal(body.role,role)
 }
 
-async function redeem(url) {
+async function redeem(url, invalid=false) {
   const page=await profile()
   // Keep the grant out of failed navigation diagnostics and screenshots.
   try { await page.goto(url) } catch { throw Error('Could not open invitation') }
+  if (invalid) return page
+  await page.waitForSelector('#joinIntro strong')
+  assert.equal(await page.innerText('#joinIntro strong'),username)
+  assert.match(await page.innerText('#joinIntro'),/alice invited you as a viewer/)
   await page.fill('#joinPassword',randomUUID())
   await page.click('#joinSubmit')
   return page
@@ -96,7 +100,7 @@ try {
   console.log('PASS server closed open socket on logout ('+code+'), outstanding ticket rejected')
   assert.equal((await viewer.request.get(new URL('/api/me',base).href)).status(),401)
   await workspace(owner,'alice','owner')
-  const replay=await redeem(url)
+  const replay=await redeem(url,true)
   await replay.waitForSelector('#authError')
   assert((await replay.innerText('#authError')).trim().length>0)
   assert.equal((await replay.request.get(new URL('/api/me',base).href)).status(),401)
@@ -130,7 +134,7 @@ try {
   await workspace(writer,editor,'editor')
   assert.equal(await writer.locator('#editor .tiptap').evaluate(el=>el.isContentEditable),true)
   await writer.click('#newDoc')
-  await writer.waitForFunction(()=>document.querySelector('#title')?.value==='Untitled')
+  await writer.waitForSelector('#title:focus:placeholder-shown')
   await writer.fill('#title','Field recording log')
   await writer.locator('#title').blur()
   await writer.waitForSelector('#sync[data-state=saved]')

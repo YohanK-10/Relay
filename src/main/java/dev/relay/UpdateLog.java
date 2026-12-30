@@ -86,7 +86,7 @@ class UpdateLog {
     private Document readHead(UUID id) {
         return jdbc.sql("""
                 SELECT id, title, content, version FROM documents
-                WHERE workspace_id = ? AND id = ?
+                WHERE workspace_id = ? AND id = ? AND trashed_at IS NULL
                 """).params(WORKSPACE, id).query(Document.class).optional()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
@@ -133,7 +133,7 @@ class UpdateLog {
         UUID id = head.id();
         int changed = jdbc.sql("""
                 UPDATE documents SET title = ?, content = ?, version = ?
-                WHERE workspace_id = ? AND id = ? AND version = ?
+                WHERE workspace_id = ? AND id = ? AND version = ? AND trashed_at IS NULL
                 """).params(result.title(), result.content(), head.version()+fresh.size(),
                         WORKSPACE, id, head.version()).update();
         if (changed == 0) return false;
@@ -156,7 +156,7 @@ class UpdateLog {
         var head = jdbc.sql("""
                 SELECT d.id,d.title,d.content,d.version FROM documents d
                 JOIN workspace_members m ON m.workspace_id = d.workspace_id
-                WHERE d.id = ? AND d.workspace_id = ? AND m.username = ?
+                WHERE d.id = ? AND d.workspace_id = ? AND m.username = ? AND d.trashed_at IS NULL
                 """).params(id, WORKSPACE, user).query(Document.class).optional()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         if (after < 1 || after > head.version()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
@@ -178,7 +178,7 @@ class UpdateLog {
                 SELECT r.version,r.title,r.content,r.y_update FROM document_revisions r
                 JOIN documents d ON d.id = r.document_id
                 JOIN workspace_members m ON m.workspace_id = d.workspace_id
-                WHERE d.workspace_id = ? AND d.id = ? AND m.username = ? AND r.version <= ?
+                WHERE d.workspace_id = ? AND d.id = ? AND m.username = ? AND r.version <= ? AND d.trashed_at IS NULL
                   AND r.version >= (SELECT max(version) FROM document_revisions
                        WHERE document_id = d.id AND version <= ? AND content IS NOT NULL)
                 ORDER BY r.version LIMIT 33

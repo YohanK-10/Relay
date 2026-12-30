@@ -56,6 +56,7 @@ try {
     for (const edit of edits) assert((await a.innerText('.tiptap')).includes(edit))
   } else {
   for (const edit of edits) assert(!(await a.innerText('.tiptap')).includes(edit),'Use a fresh disposable workspace')
+  await a.click('#presence')
   await a.click('#demo')
   await add(a,edits[0])
   await shot(a,'Alice pauses sync and adds a meeting point offline.')
@@ -63,7 +64,7 @@ try {
   await saved(b)
   assert(!(await b.innerText('.tiptap')).includes(edits[0]))
   await shot(b,'Sam saves a camera note to PostgreSQL while Alice is offline.')
-  await a.click('#demo')
+  await a.click('#reconnect')
   for (const [i,page] of [a,b].entries()) {
     for(const text of edits) await page.locator('.tiptap').filter({hasText:text}).waitFor()
     await saved(page)

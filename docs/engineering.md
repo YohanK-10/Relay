@@ -25,31 +25,51 @@ Use Java 21+, Maven, Node.js 22.9+ and Chrome for browser tests. First launch do
 1. From the repository root run `npm ci`, `npm run build` and `mvn test`.
 2. Open the Maven project in IntelliJ and run [LocalRelay](../src/test/java/dev/relay/LocalRelay.java) from the test sources. Alternatively, on Windows use `./RUN-DEMO.ps1` from PowerShell to build, test and launch in one step.
 3. Visit [Relay on loopback](http://127.0.0.1:18743/). Allow time for database initialization. The first owner visit creates four example documents.
-4. Choose **Share → Open as Sam**. In Alice's tab select **Test offline** and add a sentence. In Sam's tab add a different sentence and wait for **Saved**. Reconnect Alice and compare both tabs. Open **Demo account** in the sidebar and choose **Eve** to inspect the read-only result.
+4. Choose **Share → Open as Sam**. In Alice's tab click the initials in the top bar, select **Test offline** and add a sentence. In Sam's tab add a different sentence and wait for **Saved**. Choose **Reconnect** in Alice's offline banner and compare both tabs. Open **Demo account** in the sidebar and choose **Eve** to inspect the read-only result.
 5. Stop the launcher to discard the database. Start again for a clean workspace. Reopen the root URL instead of an old document link.
 
-Click the initials next to **Saved** to see who is connected to this document. The same account counts once across tabs. **Polling** means the live channel is down but HTTP sync can still work. **Saved locally** means a draft has yet to reach PostgreSQL.
+Click the initials next to **Saved** to see who is connected to this document. The same account counts once across tabs. **Checking for updates** means Relay is checking over HTTP while the live connection recovers. **Saved locally** means a draft has yet to reach PostgreSQL. Only an already open document can be edited offline.
 
 **Local demonstration only.** Use synthetic data. LocalRelay explicitly enables disposable fixture logins. Anyone with access to the demo can switch personas. Keep the server on loopback. Hosting would require persistent infrastructure, HTTPS, request limits and isolation from the demo.
 
 ## Invite a teammate
 
 1. In the demo, choose **Sign in** and use the local owner credentials shown on the page. Signed-in tabs share a session within each browser profile.
-2. Select **Team**, enter a new username, choose **Viewer** or **Editor** and create a link. Copy the link into a private window on the same machine. Whoever redeems it first gets the account. Relay has no email verification or password reset.
-3. Choose a disposable password. Check the username and role in the sidebar. A viewer can read history. An editor can save a new document. **Share** copies a document URL for existing members.
+2. Select **Share → Invite someone** or **Team**, enter a new username, choose **Viewer** or **Editor** and create a link. Copy the link into a private window on the same machine. Whoever redeems it first gets the account. Relay has no email verification or password reset.
+3. Check the username, role and inviter before choosing a disposable password. Invitations issued before migration V7 have no recorded sender. A viewer can read history. An editor can save a new document. **Share → Copy link** gives existing members the document URL. All documents are workspace-wide.
 4. Sign out in the private window. The owner stays connected. Try the invitation again to see the rejection.
 
-The [owner's invitation](../src/main/java/dev/relay/Accounts.java) lasts 24 hours. Issuing another for the same name replaces it. The browser removes the secret from the URL fragment and submits it in a CSRF-protected POST. PostgreSQL stores a digest. A single transaction deletes the matching unexpired row, creates the account with a BCrypt password hash and inserts the assigned membership. A failure rolls back the claim. The accepting browser never chooses the role.
+The [owner's invitation](../src/main/java/dev/relay/Accounts.java) lasts 24 hours. Owners can cancel pending links or copy one again while the issuing page still has it in memory. After a reload, **Replace link** generates a new link and invalidates the old one. The browser clears the URL fragment and sends the secret in a CSRF-protected POST to preview the grant. PostgreSQL stores a digest. Accepting the grant deletes the matching unexpired row, creates the account with a BCrypt password hash and inserts the assigned membership in one transaction. A failure rolls back the claim. The accepting browser never chooses the role.
+
+## Find and organize documents
+
+Press **Ctrl+K** or **⌘K** to search. Titles match immediately. After two characters the browser also searches the text of accessible notes, fetching up to two snapshots at a time. This works best for small workspaces. The sidebar lists the most recently edited notes first and checks for changes every eight seconds while the tab is visible.
+
+Owners and editors can use **•••** beside a note to rename it, duplicate it or move it to **Trash**. Moving a note affects everyone. Relay checks the version before moving it, blocks reads and saves while it is in Trash, and keeps its revision history. Restore it from **Trash** to reopen the same document. There is no permanent delete action.
+
+The editor accepts web links and turns pasted tables into text, one cell per line. It displays a notice because table layout is lost.
 
 For **accounts only**, build the browser bundle and launch `RelayApplication` with a separate PostgreSQL database configured via `RELAY_DB_URL`, `RELAY_DB_USER` and `RELAY_DB_PASSWORD`. On first startup supply `relay.bootstrap.alice-password` through private Spring configuration (12 or more characters, at most 72 UTF-8 bytes). Remove it after the first successful login. It creates the initial owner once and cannot reset an existing password. Leave `relay.demo.enabled` unset. Basic authentication and the fixture switcher are disabled. The seeded workspace still reserves the demo usernames.
 
-## Recovery after closing the editor
+## First visit
+
+The first editor sends the four examples together. PostgreSQL locks the workspace row, then checks for existing documents including those in Trash. One transaction creates the entire set and its version history. Concurrent opens return the same document IDs. The [browser test](../web/first-open.mjs) synchronizes four independent profiles on an empty workspace. The [store test](../src/test/java/dev/relay/WorkspaceActionsTest.java) also checks viewer permissions and a workspace with every document in Trash.
+
+## Saving and recovery
+
+When you select a document or choose **New document** during a save, Relay waits for the server to confirm the latest edit. A failed save or lost connection cancels the switch and leaves the draft open.
+
+After an online visit installs the [service worker](../src/main/resources/static/relay-sw.js), you can reload the current document in the same tab while offline. This requires a secure context such as localhost or HTTPS and browser storage. The worker caches the public page, two stylesheets and the editor script. API requests bypass it. The [tab](../web/offline.js) keeps the last confirmed version in session storage while offline. Unsent edits stay in the existing account and document specific [draft journal](../web/drafts.js). Opening a different document still requires a connection.
+
+If another editor moves the note to Trash, Relay checks the workspace Trash list before explaining what happened. Copy any unsent text before leaving. Once an editor restores the note, reload it under the same account to recover the draft.
 
 [Recovered draft](../evidence/recovered.png) · [Version history](../evidence/history.png) · [Reproduce the scenario](../web/recovery.mjs)
 
 Run `node web/recovery.mjs` against the local demo. The test takes two tabs on the same account offline, edits both, closes them and lets another user save a third change. Reopening the link in the original browser profile merges the local snapshots with the server version. A fresh viewer checks that all three edits appear exactly once.
 
-The footer opens **History**. Preview a previous revision and save a separate copy without replacing anyone's newer work. Viewers can inspect revisions. Every history request checks current membership. A full checkpoint at creation and every 32nd revision bounds reconstruction to 31 updates. This limits replay work, while storage continues to grow with history.
+**History** groups consecutive saves by the same author less than ten minutes apart. Expand a group to inspect individual versions, compare text, save a copy or restore a version as a new edit. The comparison highlights changed spans and may include unchanged words between edits. Restore checks the latest version the browser has seen. Concurrent edits can still merge. Earlier versions remain available. Viewers can inspect revisions. Every history request checks current membership. A full checkpoint at creation and every 32nd revision bounds reconstruction to 31 updates.
+
+**Undo after Restore** returns both the title and body to their state immediately before the restore. **Redo** reapplies the restore. Relay marks each restore as a separate local action so Undo skips edits arriving from other people. The [browser checks](../web/review-test.mjs) compare two editors and a fresh reader, including a restore after reloading the page.
 
 ## What survives a failure
 
@@ -131,6 +151,9 @@ The [client](../web/live.js) compares its revision with the server on join, on c
 
 | Check | Reproduce | Observed locally |
 |---|---|---|
+| [Editor and sharing](../web/usability-test.mjs) | Chrome with a disposable workspace | New note focus, pasted links and tables, history comparison, offline actions and view-only access. |
+| [Document and invitation actions](../web/library-test.mjs) | Chrome with a disposable workspace | Content search, duplicate, rename, reversible Trash and cancelled invitations. |
+| [Workspace permissions](../src/test/java/dev/relay/WorkspaceActionsTest.java) | `mvn test` | Viewers cannot move notes to Trash or restore them. A stale cancellation cannot revoke a replacement link. |
 | [Cursor and selection](../evidence/cursors.png) | [Chrome test](../web/cursors-test.mjs) | The highlight follows text wrapping at 320 px. Blur and disconnect clear the cursor without changing history. |
 | [Account switcher](../evidence/account-switcher.png) and [invitations](../evidence/team.png) | [Chrome test](../web/menus-test.mjs) | Keyboard selection, blocked offline switches, narrow screens, invite defaults and manual link copying when clipboard access fails. |
 | [Owner controls](../evidence/manage-access.png) | [Chrome test](../web/team-test.mjs) | An open editor changes to read-only after downgrade. Mobile promotion, canceled removal and confirmed removal are covered. |
@@ -152,7 +175,7 @@ The [client](../web/live.js) compares its revision with the server on join, on c
 
 The browser tests write synthetic data. The network test consumes the temporary Field test document created by `npm test`. Use one local server at the default port for the disposable demo tests. The incremental history and two-replica tests require the [Compose stack](../OPERATIONS.md).
 
-The owner and editor can create and update. The viewer can only read. An outsider with a valid ID gets 404 on read and cannot write. There is one exposed workspace. Opening the application requires connectivity. Draft storage is local to the browser and account, and the demo limits encoded document content to 100,000 characters. There is no guarantee of recovery after clearing browser storage or stopping the disposable database. Simultaneous title changes resolve to one value. The sidebar refreshes on navigation. Caddy, the merge worker and PostgreSQL are single points of failure for writes. This is a local release with no public hosting or production availability claim.
+The owner and editor can create and update. The viewer can only read. An outsider with a valid ID gets 404 on read and cannot write. There is one exposed workspace. Opening the application requires connectivity. Draft storage is local to the browser and account, and the demo limits encoded document content to 100,000 characters. There is no guarantee of recovery after clearing browser storage or stopping the disposable database. Simultaneous title changes resolve to one value. Caddy, the merge worker and PostgreSQL are single points of failure for writes. This is a local release with no public hosting or production availability claim.
 
 ## Debugging note
 

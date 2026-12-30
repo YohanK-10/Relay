@@ -73,15 +73,16 @@ try {
   await switchTo(sam, 'sam');
   console.log('PASS  create, rename, search and open as editor');
 
+  await alice.click('#presence')
   await alice.click('#demo');
-  await alice.locator('#demo').filter({ hasText: 'Reconnect' }).waitFor();
+  await alice.locator('#reconnect').filter({ hasText: 'Reconnect' }).waitFor();
   await append(alice, edits[0]);
   const previous = await sam.innerText('#revision');
   await append(sam, edits[1]);
   await sam.waitForFunction(before => document.querySelector('#revision').innerText !== before, previous);
   await saved(sam);
   assert(!(await sam.locator('#editor').innerText()).includes(edits[0]), 'Offline edit leaked before reconnect');
-  await alice.click('#demo');
+  await alice.click('#reconnect');
   const [left, right] = await Promise.all([merged(alice), merged(sam)]);
   assert.equal(left, right, 'The two clients must agree on order');
   await alice.reload();

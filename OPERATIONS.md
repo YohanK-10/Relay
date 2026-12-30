@@ -42,7 +42,9 @@ Allow one scrape interval after a save. If both applications have restarted sinc
 
 ## Stop, upgrade and roll back
 
-Upgrade the bundled worker and both application replicas together. The grouped write path requires the worker to return titles for every intermediate revision. If an old worker omits these, the new application fails the write instead of storing incomplete history. The grouped saves use the existing V6 schema. Stop the replicas and worker before rebuilding the mounted files.
+Upgrade the bundled worker and both application replicas together. The grouped write path requires the worker to return titles for every intermediate revision. If an old worker omits these, the new application fails the write. Stop the replicas and worker before rebuilding the mounted files.
+
+**V7 adds Trash and invitation details.** Back up PostgreSQL before upgrading. Existing documents remain active and existing invitations have no recorded sender. Never mix older replicas with V7. Older servers would expose trashed documents and accept writes to them. Use the incompatible-schema recovery procedure below for a downgrade.
 
 The [runtime guide](ops/Runbook.md) covers the bundle created by `node ops/package.mjs` after verification. Packaging writes to a new .local/runtime-1.4.0 directory and refuses to replace an existing bundle. The tagged CI job stages only the listed files and a SHA-256 manifest. Delivery ends at a downloadable artifact.
 

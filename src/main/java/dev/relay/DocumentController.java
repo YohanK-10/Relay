@@ -30,6 +30,15 @@ class DocumentController {
     record CreateDocument(@NotBlank @Size(max = 200) String title,
                           @NotNull @Size(max = 100000) String content) {}
 
+    record StarterSet(@NotNull @Size(min = 4, max = 4) List<@NotNull @Valid CreateDocument> documents) {}
+
+    @PostMapping("/documents/initialize")
+    List<DocumentStore.Summary> initialize(Principal principal, @Valid @RequestBody StarterSet input) {
+        var samples = input.documents().stream()
+                .map(item -> new DocumentStore.Sample(item.title().strip(), item.content())).toList();
+        return store.initialize(principal.getName(), samples);
+    }
+
     record UpdateDocument(@NotBlank @Size(max = 200) String title,
                           @NotNull @Size(max = 100000) String content,
                           @Positive long version) {}
@@ -40,8 +49,16 @@ class DocumentController {
     }
 
     @GetMapping("/documents")
-    List<DocumentStore.Summary> list(Principal principal) {
-        return store.list(principal.getName());
+    List<DocumentStore.Summary> list(Principal principal, @RequestParam(defaultValue = "false") boolean trash) {
+        return store.list(principal.getName(), trash);
+    }
+
+    record TrashChange(@Positive long version, @NotNull Boolean trashed) {}
+
+    @PostMapping("/documents/{id}/trash")
+    ResponseEntity<Void> trash(Principal principal, @PathVariable UUID id, @Valid @RequestBody TrashChange input) {
+        store.setTrashed(principal.getName(), id, input.version(), input.trashed());
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/documents")

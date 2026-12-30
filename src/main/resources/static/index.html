@@ -16,25 +16,29 @@
       <div>
         <form id="loginForm" hidden>
           <h1>Welcome back</h1>
-          <p>Sign in to your Relay workspace.</p>
+          <p id="loginIntro">Sign in to your Relay workspace.</p>
           <label>Username<input id="loginName" autocomplete="username" required autocapitalize="none"></label>
-          <label>Password<input id="loginPassword" type="password" autocomplete="current-password" required></label>
+          <label for="loginPassword">Password</label>
+          <div class="passwordField"><input id="loginPassword" type="password" autocomplete="current-password" required><button type="button" aria-controls="loginPassword">Show</button></div>
           <button id="loginSubmit">Sign in</button>
           <p id="demoHint" hidden>Local demo · Sign in as <b>alice</b> with <b>alice-local-only</b> or <a href="/">open the demo</a>.</p>
         </form>
         <form id="joinForm" hidden>
           <h1>Join the workspace</h1>
-          <p>Your invitation sets your username and role. Choose a password to finish joining.</p>
-          <label>New password<input id="joinPassword" type="password" autocomplete="new-password" minlength="12" required></label>
-          <small>Use at least 12 characters and at most 72 bytes.</small>
+          <p id="joinIntro"></p>
+          <label for="joinPassword">New password</label>
+          <div class="passwordField"><input id="joinPassword" type="password" autocomplete="new-password" minlength="12" required><button type="button" aria-controls="joinPassword">Show</button></div>
+          <small>Use at least 12 characters.</small>
           <button id="joinSubmit">Join and sign in</button>
         </form>
         <p id="authError" role="alert" hidden></p>
+        <button id="leaveForInvite" hidden>Sign out to join</button>
       </div>
       <span id="accessNote">Need access? Ask the workspace owner for an invitation.</span>
     </div>
     <div id="landscape"></div>
   </section>
+  <button id="skip">Skip to document</button>
   <button id="menu" aria-label="Toggle documents" aria-controls="sidebar" aria-expanded="false">
     <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 4v16"/></svg>
   </button>
@@ -50,7 +54,10 @@
       <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
       <input id="search" type="search" aria-label="Search documents" placeholder="Search documents" autocomplete="off">
     </label>
-    <h2 class="section-title">Documents</h2>
+    <div class="libraryHeading">
+      <h2 id="listHeading" class="section-title">Documents</h2>
+      <button id="trashToggle" aria-controls="docs" aria-pressed="false">Trash</button>
+    </div>
     <nav id="docs" aria-label="Documents"></nav>
     <div class="teamBar">
       <button id="team"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0M16 5a3.5 3.5 0 0 1 0 6M18 14q4 1 4 6"/></svg>Team</button>
@@ -82,12 +89,21 @@
         <span id="faces"></span><span id="liveLabel">Joining…</span>
       </button>
       <span id="sync" data-state="saving" role="status">Connecting</span>
-      <button id="demo">Test offline</button>
-      <button id="share">
+      <button id="share" aria-haspopup="dialog" title="Everyone in this workspace can open this document">
         <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.6"/><path d="M2.5 20v-1a6.5 5 0 0 1 13 0v1M19 8v6m-3-3h6"/></svg>Share
       </button>
     </header>
     <div id="notice" role="alert"></div>
+    <div id="offlineInfo" hidden>
+      <span id="offlineText" role="status"></span>
+      <button id="reconnect" hidden>Reconnect</button>
+    </div>
+    <div id="readOnly" hidden>You can read this document. Ask the workspace owner for edit access.</div>
+    <section id="unavailable" hidden aria-labelledby="unavailableHeading">
+      <h1 id="unavailableHeading" tabindex="-1"></h1>
+      <p id="unavailableDetail"></p>
+      <button id="unavailableAction"></button>
+    </section>
     <section class="canvas" aria-label="Document">
       <article>
         <svg class="cover" viewBox="0 0 1000 200" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Sun setting above a mountain lake">
@@ -170,6 +186,7 @@
           <button data-cmd="h2" aria-label="Heading" title="Heading"><svg viewBox="0 0 24 24"><path d="M4 5v14m0-7h9m0-7v14m4-6a2.3 2.3 0 0 1 4.4.3c0 2.2-4.4 3.5-4.4 6.2h5"/></svg></button>
           <button data-cmd="bold" aria-label="Bold" title="Bold"><svg viewBox="0 0 24 24"><path stroke-width="2.7" d="M6.5 4h7a4 4 0 0 1 0 8h-7Zm0 8H15a4 4 0 0 1 0 8H6.5Z"/></svg></button>
           <button data-cmd="italic" aria-label="Italic" title="Italic"><svg viewBox="0 0 24 24"><path stroke-width="2.2" d="M10 4h9m-4.5 0-5 16M5 20h9"/></svg></button>
+          <button data-cmd="link" aria-label="Insert or edit link" title="Insert or edit link" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7L12 5M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7L12 19"/></svg></button>
           <i></i>
           <button data-cmd="bullet" aria-label="Bulleted list" title="Bulleted list"><svg viewBox="0 0 24 24"><path d="M9 5h12M9 12h12M9 19h12"/><path stroke-width="3" d="M4 5h0m0 7h0m0 7h0"/></svg></button>
           <button data-cmd="quote" aria-label="Quote" title="Quote"><svg viewBox="0 0 24 24"><path d="M10 6H4v7h6v-2q0 7-5 8M20 6h-6v7h6v-2q0 7-5 8"/></svg></button>
@@ -184,21 +201,48 @@
       </button>
     </footer>
   </main>
-  <dialog id="shareDialog" aria-labelledby="shareHeading">
-    <h2 id="shareHeading">Open a second tab</h2>
-    <p id="shareHelp"></p>
-    <label id="manualCopy" hidden>Copy the selected link
-      <input id="documentLink" readonly>
-    </label>
-    <div class="actions">
-      <button id="openPeer">Open as Sam</button>
-      <button id="copyDocument" class="secondary">Copy link</button>
-      <button id="closeShare" class="secondary">Close</button>
+  <div id="toast" role="status"></div>
+  <dialog id="linkDialog" aria-labelledby="linkHeading">
+    <form id="linkForm">
+      <h2 id="linkHeading">Insert link</h2>
+      <label>Web address<input id="webAddress" placeholder="https://example.com" inputmode="url" autocomplete="off" required autofocus></label>
+      <div class="actions">
+        <button type="button" class="secondary" id="removeLink">Remove link</button>
+        <button type="button" class="secondary" id="cancelLink">Cancel</button>
+        <button>Apply</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="docActions" aria-labelledby="docName">
+    <div class="history-head"><h2 id="docName"></h2><button class="secondary" id="cancelDoc">Close</button></div>
+    <p id="docInfo"></p>
+    <div id="docChoices">
+      <button class="secondary" id="renameDoc">Rename</button>
+      <button class="secondary" id="duplicateDoc">Duplicate</button>
+      <button class="secondary" id="trashDoc">Move to Trash</button>
     </div>
+    <div id="trashConfirm" hidden>
+      <p>Everyone in this workspace will lose access to this document until an editor restores it. Its history will be kept.</p>
+      <div class="actions"><button class="secondary" id="keepDoc">Cancel</button><button id="confirmTrash">Move to Trash</button></div>
+    </div>
+    <div id="docError" role="alert"></div>
   </dialog>
   <dialog id="teamDialog" aria-labelledby="teamHeading">
     <div class="history-head"><h2 id="teamHeading">Workspace team</h2><button class="secondary" id="closeTeam">Close</button></div>
     <div class="teamBody">
+      <section id="sharePanel" hidden>
+        <strong id="shareTitle"></strong>
+        <p>Everyone in this workspace can open this document. Only owners and editors can make changes.</p>
+        <div class="actions">
+          <button id="copyDocument">Copy link</button>
+          <button id="openPeer" class="secondary" hidden>Open as Sam</button>
+          <span id="copyResult" role="status"></span>
+        </div>
+        <label id="manualCopy" hidden>Copy the selected document link
+          <input id="documentLink" readonly>
+        </label>
+        <button id="showInvite" aria-controls="inviteForm" aria-expanded="false" hidden>Invite someone</button>
+      </section>
       <form id="inviteForm" hidden>
         <div class="inviteFields">
           <label>New username<input id="inviteName" placeholder="e.g. taylor" autocomplete="off" autocapitalize="none" pattern="[a-z][a-z0-9_\-]{2,31}" title="Start with a lowercase letter. Use 3–32 lowercase letters, digits, underscores or hyphens." required></label>
@@ -213,6 +257,11 @@
         <div id="grant" hidden><label>Share privately<input readonly id="inviteLink"></label><button type="button" class="secondary" id="copyInvite">Copy link</button></div>
       </form>
       <div id="teamStatus" role="status"></div>
+      <details id="pending" hidden>
+        <summary></summary>
+        <p>Replacing a link cancels the previous one.</p>
+        <div id="pendingList"></div>
+      </details>
         <div class="roster-head">
           <h3 id="memberCount">Members</h3>
           <button type="button" class="secondary" id="refreshMembers">Refresh</button>
@@ -246,21 +295,35 @@
     </div>
     <div id="roster"></div>
     <p id="transportDetail" role="status"></p>
+    <button id="demo" hidden>Test offline</button>
   </dialog>
   <dialog id="versions" aria-labelledby="historyHeading">
     <div class="history-head"><h2 id="historyHeading">Version history</h2>
       <button class="secondary" id="closeHistory" aria-label="Close history">Close</button>
     </div>
     <div class="panes">
-      <nav id="timeline" aria-label="Saved revisions"></nav>
+      <nav id="timeline" aria-label="Saved versions"></nav>
       <section id="snapshot">
         <div class="stamp" id="byline"></div>
+        <details id="comparison" hidden>
+          <summary>Text changes if restored</summary>
+          <div id="changes"></div>
+        </details>
         <h2 id="snapshotTitle"></h2>
         <div id="preview"></div>
       </section>
     </div>
     <div class="history-foot"><span id="historyMessage" role="status"></span>
-      <button id="copyVersion" disabled>Save as new document</button>
+      <button id="copyVersion" class="secondary" disabled>Save a copy</button>
+      <button id="restoreVersion" hidden>Restore this version</button>
+    </div>
+  </dialog>
+  <dialog id="restorePrompt" aria-labelledby="restoreHeading">
+    <h2 id="restoreHeading">Restore this version?</h2>
+    <p id="restoreHelp"></p>
+    <div class="actions">
+      <button id="cancelRestore" class="secondary" autofocus>Cancel</button>
+      <button id="confirmRestore">Restore version</button>
     </div>
   </dialog>
 </body>

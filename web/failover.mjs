@@ -173,7 +173,7 @@ try {
   const viewer=await enroll(a,viewerAccount,'robin','viewer')
   await viewerAccount.close()
   await owner.click('#newDoc')
-  await owner.waitForFunction(()=>document.querySelector('#title')?.value==='Untitled')
+  await owner.waitForSelector('#title:focus:placeholder-shown')
   await owner.fill('#title',title)
   await owner.locator('#title').blur()
   await saved(owner)

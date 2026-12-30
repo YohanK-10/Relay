@@ -49,19 +49,53 @@ export async function identify() {
   // treats as a scroll unless the query differs. Keep the shared note's fragment.
   if (invite === null) history.replaceState(null, '', '/?signin=1'+location.hash)
   showGate()
+  for (const button of document.querySelectorAll('.passwordField button')) {
+    const field=$(button.getAttribute('aria-controls'))
+    button.onclick=()=>{
+      const reveal=field.type==='password'
+      field.type=reveal?'text':'password'
+      button.textContent=reveal?'Hide':'Show'
+    }
+  }
+  if (invite===null && location.hash) $('loginIntro').textContent='Sign in to open this shared document. You need to be a member of its workspace.'
   if (session.username) {
-    warn('You are signed in as '+session.username+'. Open the invitation in a private window or sign out and reopen the link.')
+    warn('You are signed in as '+session.username+'. Save any open work before signing out, or open this invitation in a private window.')
     $('accessNote').innerHTML='<a href="/">Return to workspace</a>'
+    const signOut=$('leaveForInvite')
+    signOut.hidden=false
+    signOut.onclick=async()=>{
+      signOut.disabled=true
+      try {
+        if (!(await sessionPost('logout')).ok) throw Error()
+        try { localStorage.setItem('relay-logout',crypto.randomUUID()) } catch {}
+        location.replace('/#invite='+invite)
+      } catch {
+        warn('Unable to sign out. Reconnect and try again.')
+        signOut.disabled=false
+      }
+    }
     return
   }
   const joining=invite!==null
+  if (joining) {
+    $('accessNote').innerHTML='<a href="/?signin=1">Return to sign in</a>'
+    try {
+      const response=await sessionPost('invitations/preview',{token:invite})
+      if (response.status===400) return warn('This invitation is invalid, expired or already used. Ask the owner for a new link.')
+      if (!response.ok) throw Error()
+      const {username,role,invitedBy}=await response.json()
+      $('joinIntro').textContent=(invitedBy||'The workspace owner')+' invited you as '+(role==='editor'?'an editor':'a viewer')+'. Your sign-in username is '
+      const name=document.createElement('strong')
+      name.textContent=username
+      $('joinIntro').append(name,'.')
+    } catch { return warn('Unable to check this invitation. Reconnect and reopen your link.') }
+  }
   const form=$(joining?'joinForm':'loginForm')
   form.hidden=false
   $('demoHint').hidden=!session.demo
-  if (joining) $('accessNote').innerHTML='<a href="/?signin=1">Return to sign in</a>'
   form.onsubmit=async event=>{
     event.preventDefault()
-    const submit=form.querySelector('button')
+    const submit=$(joining?'joinSubmit':'loginSubmit')
     submit.disabled=true
     $('authError').hidden=true
     let username=$('loginName').value.trim()
@@ -69,8 +103,8 @@ export async function identify() {
     let joined=false
     try {
       if (joining) {
-        if ([...password].length<12 || !password.trim() || new TextEncoder().encode(password).length>72)
-          return warn('Choose a password with at least 12 characters and at most 72 bytes.')
+        if ([...password].length<12 || !password.trim()) return warn('Choose a password with at least 12 characters.')
+        if (new TextEncoder().encode(password).length>72) return warn('This password exceeds 72 bytes. Try a shorter password.')
         const response=await sessionPost('invitations/accept',{token:invite,password})
         if (!response.ok) return warn('This invitation is invalid, expired or already used. Ask the owner for a new link.')
         username=(await response.json()).username
@@ -205,7 +239,7 @@ export function team(me, request, write) {
     $('accessHelp').textContent=deleting
       ? 'This ends access to every document in the workspace. Saved edits and the account name are kept. You cannot undo removal here.'
       : roleSelect.value==='editor'
-        ? 'Editors can create and edit documents and copy previous revisions.'
+        ? 'Editors can create and edit documents and copy previous versions.'
         : 'Viewers can read documents and their history. They cannot save changes.'
     save.textContent=deleting?'Remove access':'Save role'
     save.classList.toggle('danger',deleting)
@@ -304,16 +338,95 @@ export function team(me, request, write) {
       showAccess()
     }
   }
-  $('refreshMembers').onclick=loadMembers
-  $('team').onclick=()=>{
+  $('refreshMembers').onclick=()=>{ loadMembers(); loadPending() }
+  function openTeam(sharing=false) {
+    $('sharePanel').hidden=!sharing
+    $('showInvite').hidden=me.role!=='owner'
+    $('showInvite').setAttribute('aria-expanded','false')
+    $('inviteForm').hidden=sharing || me.role!=='owner'
+    $('teamHeading').textContent=sharing?'Share document':'Workspace team'
     search.value=''
     search.hidden=true
     dialog.showModal()
+    dialog.scrollTop=0
     loadMembers()
+    loadPending()
+  }
+  $('team').onclick=()=>openTeam()
+  $('showInvite').onclick=()=>{
+    const form=$('inviteForm')
+    form.hidden=!form.hidden
+    $('showInvite').setAttribute('aria-expanded',String(!form.hidden))
+    if (!form.hidden) $('inviteName').focus()
   }
   $('closeTeam').onclick=()=>dialog.close()
-  dialog.onclose=()=>{sequence++; access.close(); clear(); $('inviteForm').reset()}
+  dialog.onclose=()=>{sequence++; pendingSequence++; access.close(); clear(); $('inviteForm').reset(); $('pending').open=false}
   $('inviteForm').oninput=clear
+  $('inviteName').oninput=e=>{
+    const field=e.target
+    const start=field.selectionStart
+    const value=field.value.toLowerCase().replace(/\s+/g,'-')
+    if (value!==field.value) {
+      field.value=value
+      field.setSelectionRange(start,start)
+    }
+  }
+  const recent=new Map()
+  let pendingSequence=0
+  function showLink({username,role,token}) {
+    $('inviteForm').hidden=false
+    $('showInvite').setAttribute('aria-expanded','true')
+    link.value=location.origin+'/#invite='+token
+    $('grant').hidden=false
+    status.textContent='Send this link only to '+username+' ('+role+').'
+    $('grant').scrollIntoView({block:'nearest'})
+  }
+  async function loadPending() {
+    if (me.role!=='owner') return
+    const current=++pendingSequence
+    try {
+      const rows=await request('invitations')
+      if (!dialog.open || current!==pendingSequence) return
+      $('pending').hidden=!rows.length
+      $('pending').querySelector('summary').textContent='Pending invitations · '+rows.length
+      $('pendingList').replaceChildren(...rows.map(item=>{
+        const row=document.createElement('div'), label=document.createElement('span')
+        const {username,role,invitationId,expiresAt}=item
+        label.textContent=username+' · '+role
+        const saved=recent.get(username)
+        const reusable=saved?.expiresAt===expiresAt && saved.role===role
+        row.append(label)
+        for (const action of ['replace','cancel']) {
+          const button=document.createElement('button')
+          button.className='secondary'
+          button.textContent=action==='cancel'?'Cancel':reusable?'Copy again':'Replace link'
+          button.onclick=async()=>{
+            clear()
+            if (action==='replace' && reusable) {
+              showLink(saved)
+              $('copyInvite').click()
+              return
+            }
+            button.disabled=true
+            try {
+              const next=await write('invitations/'+invitationId+'/'+action,'POST')
+              recent.delete(username)
+              if (!dialog.open) return
+              if (next) {
+                recent.set(username,next)
+                showLink(next)
+              } else status.textContent='Invitation cancelled for '+username+'.'
+            } catch { status.textContent='Could not confirm the change. Check the invitation list.' }
+            finally { if (dialog.open) loadPending() }
+          }
+          row.append(button)
+        }
+        return row
+      }))
+    } catch {
+      if (current===pendingSequence) status.textContent='Could not load pending invitations. Try refreshing.'
+    }
+  }
   $('inviteForm').onsubmit=async e=>{
     e.preventDefault()
     clear()
@@ -323,9 +436,9 @@ export function team(me, request, write) {
     try {
       const response=await write('invitations','POST',{username,role})
       if (!dialog.open || username!==$('inviteName').value || role!==roles.value) return
-      link.value=location.origin+'/#invite='+response.token
-      $('grant').hidden=false
-      status.textContent='Send this link only to '+username+' ('+role+').'
+      recent.set(username,response)
+      showLink(response)
+      loadPending()
     } catch(e) {
       status.textContent=e.code===409?'That username is already taken.':e.code===400?'Check the username and role.':e.message
     } finally { $('inviteSubmit').disabled=false }
@@ -337,4 +450,5 @@ export function team(me, request, write) {
       $('copyInvite').textContent='Copied'
     } catch { link.select();status.textContent='Copy the selected link.' }
   }
+  return openTeam
 }

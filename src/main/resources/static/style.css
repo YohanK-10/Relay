@@ -59,13 +59,16 @@ header { height: var(--bar); border-bottom: 1px solid var(--edge); font-size: 13
 #sync:not([data-state=saved])::before { background: currentColor }
 #demo, dialog button.secondary { background: var(--paper); color: #494943; min-height: 36px; border: 1px solid #dfded9; padding: 0 13px; box-shadow: 0 1px 2px #20201c09 }
 #demo:not(:disabled):hover, dialog button.secondary:not(:disabled):hover { background: var(--rail) }
-#sync[data-state=offline] ~ #demo { border-color: #e4a866; color: #804710 }
+#demo { margin:16px 23px }
+#skip { position:fixed; left:12px; top:10px; transform:translateY(-150%); z-index:8; background:var(--ink); color:white; padding:10px 16px }
+#skip:focus { transform:none }
 #share svg { width: 16px; height: 16px }
 #notice { padding: 9px 24px; font-size: 13px; color: #883d19; background: #fff2df; border-bottom: 1px solid #f7d8bd; text-align: center; overflow-wrap: anywhere }
 #notice:empty { display: none }
 .canvas { overflow: auto; flex: 1; min-height: 0; scrollbar-width: thin; scroll-padding-top: 64px }
 article { width: min(86%, 900px); margin: clamp(24px, 4.5vh, 58px) auto 90px }
 .cover { display: block; width: 100%; aspect-ratio: 5; border-radius: 13px; overflow: hidden; background: #fad8bb }
+article .cover { display:none }
 #title { display: block; font-weight: 700; font-size: clamp(30px, 3.2vw, 47px); letter-spacing: -.042em; width: 100%; padding: 0; line-height: 1.25; margin: clamp(22px, 3.7vh, 38px) 0 12px; outline: 0; caret-color: var(--accent) }
 #title:focus-visible { box-shadow: 0 1px var(--edge) }
 #title:disabled { opacity: 1; -webkit-text-fill-color: var(--ink) }
@@ -87,7 +90,10 @@ article { width: min(86%, 900px); margin: clamp(24px, 4.5vh, 58px) auto 90px }
 .tiptap li p { margin: .15em 0 }
 .tiptap a { color: var(--accent); text-underline-offset: .15em }
 .tiptap pre { overflow: auto; border-radius: 8px; background: var(--rail); padding: 14px }
-.tiptap p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: #999993; float: left; height: 0; pointer-events: none }
+#editor.empty .tiptap[contenteditable=true] > p:first-child::before { content:"Start writing…"; color:#74746e; float:left; height:0; pointer-events:none; font-weight:400 }
+.tiptap a[href] { cursor:pointer }
+#toast { position:fixed; bottom:56px; left:50%; transform:translateX(-50%); width:max-content; max-width:90vw; padding:12px 16px; border-radius:9px; background:var(--ink); color:white; z-index:5; pointer-events:none; font-size:14px }
+#toast:empty { display:none }
 footer { min-height: 39px; color: #72726d; border-top: 1px solid var(--edge); font-size: 12px; font-variant-numeric: tabular-nums }
 #revision { margin-left: auto }
 dialog { padding: 26px; width: min(440px, 94vw); border-radius: 16px; border: 1px solid var(--edge); color: var(--ink); box-shadow: 0 20px 90px #17171430; overflow-wrap: anywhere }
@@ -96,10 +102,28 @@ dialog h2, dialog h3 { margin: 0 0 10px; letter-spacing: -.025em }
 dialog p { color: var(--quiet); margin: 10px 0 17px; line-height: 1.6 }
 dialog input:not([type=checkbox],[type=radio]), dialog select { display: block; width: 100%; border: 1px solid #d5d4ce; padding: 10px; border-radius: 7px; margin: 8px 0 16px }
 dialog .actions { display: flex; flex-wrap:wrap; justify-content: flex-end; gap: 9px; margin-top: 18px }
-#shareDialog .actions { justify-content:flex-start }
+#sharePanel { padding-bottom:18px; margin-bottom:18px; border-bottom:1px solid var(--edge) }
+#sharePanel p { margin:4px 0 10px; font-size:14px }
+#sharePanel .actions { justify-content:flex-start; margin:0 }
+#teamDialog #sharePanel button { min-height:40px }
+#sharePanel label { display:block; margin-top:12px }
+#sharePanel #showInvite { background:transparent; color:var(--accent); padding:0; margin-top:6px; box-shadow:none }
+#sharePanel #showInvite::before { content:"+"; font-size:18px }
+#sharePanel #showInvite[aria-expanded=true]::before { content:"−" }
+#sharePanel #showInvite:hover { text-decoration:underline }
+#copyResult { color:#256c50; align-self:center; font-size:13px }
+#readOnly,#offlineInfo { text-align:center; font-size:13px; background:#f6f6f4; color:#514f48; padding:10px 14px; border-bottom:1px solid var(--edge) }
+#offlineInfo { background:#fff6e9; color:#744318 }
+#reconnect { text-decoration:underline; padding:6px; margin-left:6px }
+.offline #docs, .offline #signIn { opacity:.55 }
+.unavailable main > :is(header,.canvas,footer) { display:none }
+.unavailable:has(#sidebar[hidden]) main { grid-column:1/-1 }
+#unavailable { width:min(440px,85%); margin:auto; text-align:center; padding-block:40px; overflow:auto }
+#unavailable h1 { font-size:26px; letter-spacing:-.03em; line-height:1.2; margin:0; outline:0 }
+#unavailable p { font-size:16px; color:var(--quiet) }
+#unavailableAction { color:white; background:var(--ink); padding:12px 18px }
+#unavailableAction:not(:disabled):hover { background:#40403e }
 @media (max-width:420px) {
-  #shareDialog .actions { display:grid; grid-template-columns:1fr 1fr }
-  #shareDialog .actions button:first-child { grid-column:1/-1 }
   dialog .actions button { min-height:42px }
 }
 @media (max-width: 1040px) {
@@ -135,7 +159,7 @@ dialog .actions { display: flex; flex-wrap:wrap; justify-content: flex-end; gap:
   footer { padding-bottom: env(safe-area-inset-bottom) }
 }
 @media (max-width: 400px) {
-  header { gap: 5px; padding: 0 9px 0 46px }
+  header { gap: 5px; padding: 0 9px 0 52px }
   #share svg { display: none }
   #menu { left: 4px }
   #toolbar button { flex: 1; height: 37px }
@@ -181,6 +205,20 @@ dialog .actions { display: flex; flex-wrap:wrap; justify-content: flex-end; gap:
 .history-head,.history-foot { display:flex; align-items:center; justify-content:space-between; padding:16px 22px; gap:12px }
 .history-head h2 { font-size:21px; margin:0 }
 .history-foot { color:var(--quiet); font-size:13px }
+.history-foot button { flex-shrink:0 }
+#historyMessage { margin-right:auto }
+#timeline details { margin-bottom:8px; border-bottom:1px solid var(--edge) }
+#timeline summary,#comparison summary { cursor:pointer; padding:10px 4px; font-size:13px; font-weight:600 }
+#timeline details:has(.selected) summary { color:var(--accent) }
+#comparison { font-size:14px }
+#comparison summary { padding-inline:0; color:var(--accent) }
+#changes { max-height:180px; overflow:auto; white-space:pre-wrap }
+#changes strong { display:block; font-size:12px; color:var(--quiet); margin-block:6px 3px }
+#changes del,#changes ins { display:block; padding:3px 8px; overflow-wrap:anywhere }
+#changes del::before { content:"− "; font-weight:700; text-decoration:none }
+#changes ins::before { content:"+ "; font-weight:700 }
+#changes del { background:#fde4db; color:#8d361b }
+#changes ins { background:#d9f0e2; color:#1e6448; text-decoration:none }
 .history-foot button[hidden] {display:none}
 .panes { display:grid; grid-template-columns:260px 1fr; height:min(56vh,480px); border-block:1px solid var(--edge) }
 #timeline { background:var(--rail); padding:14px; overflow:auto; border-right:1px solid var(--edge) }
@@ -198,12 +236,30 @@ dialog .actions { display: flex; flex-wrap:wrap; justify-content: flex-end; gap:
 .stamp { font-size:12px; color:var(--quiet); font-weight:500; text-transform:capitalize }
 @media(max-width:700px){
  .panes { grid-template-columns:1fr; grid-template-rows:auto minmax(0,1fr); height:60dvh }
- #timeline { display:flex; overflow-x:auto; padding:6px; gap:4px }
- #timeline button { padding:9px; width:max-content; flex-shrink:0 }
+ #timeline { max-height:19dvh; padding:6px; border-bottom:1px solid var(--edge) }
+ #timeline button { flex-direction:row; align-items:center; justify-content:space-between; padding:10px; min-height:44px }
+ #timeline button span { text-align:right }
+ #timeline details { margin:0 }
+ #versions { max-height:94dvh; overflow:auto }
+ .history-foot { gap:8px }
+ .history-foot button { min-height:44px; padding:0 10px; flex-grow:1 }
+ #historyMessage { flex-basis:100% }
  #snapshot { padding:18px }
  .history-head,.history-foot { padding:12px; flex-wrap:wrap }
  #history { font-size:12px; gap:4px }
  footer { gap:3px; padding-inline:10px }
+ #presence,#history,#share,#menu { min-height:44px; min-width:44px }
+ #menu { top:8px }
+ #toolbar button { height:44px; flex:1; max-width:46px }
+ #toolbar i { margin-inline:2px }
+ #title { font-size:30px }
+ #history { white-space:nowrap; padding-inline:4px }
+ #stats { font-size:11px }
+ #offlineInfo { font-size:12px; padding:7px 12px }
+}
+@media(max-height:500px){
+  #versions { overflow:auto }
+  .panes { height:60dvh }
 }
 
 /* The visual layer uses editor-local coordinates and never intercepts input. */

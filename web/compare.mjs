@@ -72,7 +72,7 @@ async function compare(browser, mode) {
     const previous = alice.url()
     await alice.click('#newDoc')
     await alice.waitForURL(u => u.href !== previous && !!u.hash)
-    await alice.waitForFunction(() => document.querySelector('#title')?.value === 'Untitled')
+    await alice.waitForSelector('#title:focus:placeholder-shown')
     await ready(alice,mode)
     run.documentId = new URL(alice.url()).hash.slice(1)
     const sam = await open('sam',alice.url())

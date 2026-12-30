@@ -13,4 +13,4 @@ This private evaluation bundle binds to loopback. Keep the worker, metrics, Redi
 
 ## Upgrade safety
 
-Stop incoming writes and take a verified PostgreSQL backup before migrating. Migration V6 retains old snapshots but adds revisions that older releases cannot read. Do not start a 1.0 binary on the upgraded database. To recover the old version, restore the pre-upgrade backup to a separate volume with its original configuration, verify old logins, access restrictions, content and history, and preserve newer data for reconciliation.
+Stop incoming writes and take a verified PostgreSQL backup before migrating. V6 retains old snapshots but adds revisions that older releases cannot read. V7 adds reversible Trash and invitation metadata. Upgrade both replicas together. Earlier binaries ignore Trash and could expose archived notes. To recover the old version, restore the pre-upgrade backup to a separate volume with its original configuration, verify logins, access restrictions, content and history, and preserve newer data for reconciliation.

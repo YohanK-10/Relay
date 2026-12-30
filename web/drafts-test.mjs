@@ -35,7 +35,7 @@ try {
   const previous=page.url()
   await page.click('#newDoc')
   await page.waitForURL(u=>u.href!==previous && u.hash.length>1)
-  await page.waitForFunction(()=>document.querySelector('#title')?.value==='Untitled')
+  await page.waitForSelector('#title:focus:placeholder-shown')
   await saved()
   await live()
   const id=new URL(page.url()).hash.slice(1)
@@ -49,7 +49,8 @@ try {
     return (await response.json()).version
   }
   const initial=await version()
-  await page.click('#demo')
+  await context.setOffline(true)
+  await page.waitForSelector('#sync[data-state=offline]')
   await type('First draft.')
   const first=await entries()
   assert.equal(first.length,1)
@@ -75,7 +76,10 @@ try {
   const bad=[prefix+'bad','y1:%%%']
   await page.evaluate(([key,value])=>localStorage.setItem(key,value),bad)
   assert.equal(await version(),initial)
-  await page.reload()
+  const documentUrl=page.url()
+  await page.goto('about:blank')
+  await context.setOffline(false)
+  await page.goto(documentUrl)
   await saved()
   assert.match(await page.innerText('#notice'),/unreadable draft/i)
   assert.equal(await body.innerText(),'First draft.Second draft.Third draft.')
@@ -162,13 +166,14 @@ try {
 
   // Replace the real session cookie without reloading Alice's stale editor.
   // The new editor has write permission too, so checking roles alone fails.
-  await page.click('#demo')
+  await context.setOffline(true)
+  await page.waitForSelector('#sync[data-state=offline]')
   await type('Private pending edit.')
   const pending=await entries()
   assert.equal(pending.length,1)
   await login('sam')
   const rejected=page.waitForResponse(r=>r.status()===401 && r.url().endsWith('/api/csrf'))
-  await page.click('#demo')
+  await context.setOffline(false)
   await rejected
   await page.locator('#identity').filter({hasText:'sam'}).waitFor()
   await saved()

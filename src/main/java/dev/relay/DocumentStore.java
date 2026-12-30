@@ -38,7 +38,7 @@ class DocumentStore {
         RevisionWritten(UUID id) { this(id, 1); }
     }
     record Member(String username, String role) {}
-    record Summary(UUID id, String title, long version) {}
+    record Summary(UUID id, String title, long version, String author, OffsetDateTime savedAt) {}
     record Revision(long version, String title, String author, OffsetDateTime savedAt) {}
 
     Member member(String username) {
@@ -49,15 +49,32 @@ class DocumentStore {
     }
 
     List<Summary> list(String username) {
+        return list(username, false);
+    }
+
+    List<Summary> list(String username, boolean trash) {
         member(username); // Distinguish an outsider from a member of an empty workspace.
         return jdbc.sql("""
-                SELECT d.id, d.title, d.version FROM documents d
+                SELECT d.id, d.title, d.version, r.author, r.saved_at FROM documents d
+                JOIN document_revisions r ON r.document_id = d.id AND r.version = d.version
                 JOIN workspace_members m ON m.workspace_id = d.workspace_id
-                WHERE d.workspace_id = ? AND m.username = ?
-                ORDER BY d.created_at DESC, d.id
+                WHERE d.workspace_id = ? AND m.username = ? AND (d.trashed_at IS NOT NULL) = ?
+                ORDER BY COALESCE(d.trashed_at, r.saved_at) DESC, d.id
                 """)
-                .params(WORKSPACE, username)
+                .params(WORKSPACE, username, trash)
                 .query(Summary.class).list();
+    }
+
+    void setTrashed(String username, UUID id, long version, boolean trash) {
+        transaction.executeWithoutResult(status -> {
+            updates.requireWriter(username);
+            int changed = jdbc.sql("""
+                    UPDATE documents SET trashed_at = CASE WHEN ? THEN clock_timestamp() ELSE NULL END
+                    WHERE workspace_id = ? AND id = ? AND version = ? AND (trashed_at IS NULL) = ?
+                    """).params(trash, WORKSPACE, id, version, trash).update();
+            if (changed != 1) throw new ResponseStatusException(HttpStatus.CONFLICT, "Document changed");
+            events.publishEvent(new RevisionWritten(id, 0));
+        });
     }
 
     private static boolean isYjs(String content) {
@@ -73,6 +90,28 @@ class DocumentStore {
         if (!worker.enabled() || !isYjs(content)) return title;
         updates.requireWriter(username); // The transaction checks again under its lock.
         return worker.check(username, content).title();
+    }
+
+    record Sample(String title, String content) {}
+
+    List<Summary> initialize(String username, List<Sample> samples) {
+        updates.requireWriter(username);
+        var checked = samples.stream().map(sample -> new Sample(
+                checkedTitle(username, sample.title(), sample.content()), sample.content())).toList();
+        return transaction.execute(status -> {
+            // Serialize first opens across browsers and application instances.
+            // Check in a separate statement after acquiring the lock so we
+            // see the preceding transaction's commit, including trashed notes.
+            jdbc.sql("SELECT id FROM workspaces WHERE id = ? FOR UPDATE")
+                    .param(WORKSPACE).query(Long.class).single();
+            updates.requireWriter(username);
+            boolean populated = jdbc.sql("SELECT EXISTS (SELECT 1 FROM documents WHERE workspace_id = ?)")
+                    .param(WORKSPACE).query(Boolean.class).single();
+            if (!populated) {
+                for (var sample : checked) insert(username, sample.title(), sample.content());
+            }
+            return list(username);
+        });
     }
 
     public Document create(String username, String title, String content) {
@@ -115,7 +154,7 @@ class DocumentStore {
                 JOIN documents d ON d.id = r.document_id
                 JOIN workspace_members m ON m.workspace_id = d.workspace_id
                 WHERE d.workspace_id = ? AND d.id = ? AND m.username = ?
-                  AND r.version < ?
+                  AND d.trashed_at IS NULL AND r.version < ?
                 ORDER BY r.version DESC LIMIT 30
                 """)
                 .params(WORKSPACE, id, username, before == null ? Long.MAX_VALUE : before)
@@ -135,7 +174,7 @@ class DocumentStore {
         return jdbc.sql("""
                 SELECT d.id, d.title, d.content, d.version FROM documents d
                 JOIN workspace_members m ON m.workspace_id = d.workspace_id
-                WHERE d.workspace_id = ? AND d.id = ? AND m.username = ?
+                WHERE d.workspace_id = ? AND d.id = ? AND m.username = ? AND d.trashed_at IS NULL
                 """)
                 .params(WORKSPACE, id, username)
                 .query(Document.class).optional();
@@ -154,7 +193,7 @@ class DocumentStore {
                 UPDATE documents AS d
                 SET title = ?, content = ?, version = d.version + 1
                 FROM workspace_members m
-                WHERE d.workspace_id = ? AND d.id = ? AND d.version = ?
+                WHERE d.workspace_id = ? AND d.id = ? AND d.version = ? AND d.trashed_at IS NULL
                   AND m.workspace_id = d.workspace_id AND m.username = ?
                   AND m.role IN ('owner', 'editor')
                   AND (? OR left(d.content, 3) <> 'y1:')
@@ -183,7 +222,7 @@ class DocumentStore {
                 SELECT d.id, d.title, d.content, d.version FROM documents d
                 JOIN document_revisions r ON r.document_id = d.id AND r.version = d.version
                 JOIN workspace_members m ON m.workspace_id = d.workspace_id AND m.username = r.author
-                WHERE d.id = ? AND d.workspace_id = ? AND r.author = ?
+                WHERE d.id = ? AND d.workspace_id = ? AND r.author = ? AND d.trashed_at IS NULL
                   AND m.role IN ('owner','editor') AND d.version - 1 = ?
                   AND d.title = ? AND d.content = ?
                 """).params(id, WORKSPACE, username, version, title, content).query(Document.class).optional();

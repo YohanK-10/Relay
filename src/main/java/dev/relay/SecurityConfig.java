@@ -107,7 +107,7 @@ class SecurityConfig implements WebMvcConfigurer {
                         // this, signing out during a save would hide its committed result.
                         .dispatcherTypeMatchers(DispatcherType.ERROR, DispatcherType.ASYNC).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/csrf", "/api/session").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/invitations/accept").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/invitations/accept", "/api/invitations/preview").permitAll()
                         .requestMatchers("/api/**").authenticated()
                         .requestMatchers(HttpMethod.GET, "/**").permitAll()
                         .anyRequest().denyAll())

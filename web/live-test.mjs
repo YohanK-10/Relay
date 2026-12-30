@@ -62,7 +62,7 @@ try {
   await v.close()
   await people(a,2)
   await a.click('#newDoc')
-  await a.waitForFunction(()=>document.querySelector('#title')?.value==='Untitled')
+  await a.waitForSelector('#title:focus:placeholder-shown')
   await live(a)
   await people(b,1)
   await a.fill('#title','Ridge survey')

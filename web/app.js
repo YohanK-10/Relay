@@ -1,24 +1,91 @@
 import { Editor } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import Collaboration from '@tiptap/extension-collaboration'
+import {yUndoPluginKey} from '@tiptap/y-tiptap'
 import * as Y from 'yjs'
 import { liveRoom } from './live.js'
+import { links, openLink, editLink, pasteHtml, pasteText } from './formatting.js'
+import { compareText, versionGroups } from './versions.js'
 import { identify, leave, profile, team } from './accounts.js'
 import { draftJournal, encode, decode } from './drafts.js'
+import { library } from './library.js'
+import { installShell, rememberTab, resumeTab, forgetTab } from './offline.js'
 
 const $ = id => document.getElementById(id)
-let account, auth, closeSidebar
+let account, auth, closeSidebar, openTeam, workspaceRole
 const lock = (key, fn) => navigator.locks ? navigator.locks.request(key, fn) : fn()
 let paused = false, writable = false, documents = [], active, busy = false, timer
 let room, mode='connecting', announced=0, denied=false
+let pendingNavigation
 const controls = [...document.querySelectorAll('#toolbar [data-cmd]')]
 const status = (state, message) => {
   $('sync').dataset.state = state
   $('sync').textContent = message
 }
 function error(e) {
-  status('error', 'Check sync')
+  pendingNavigation=null
+  status('error', active?.dirty?'Not saved':'Action failed')
   $('notice').textContent = e.message
+}
+function isOffline() { return paused || !navigator.onLine }
+function updateControls() {
+  const offline=isOffline()
+  document.body.classList.toggle('offline',offline)
+  $('newDoc').hidden=!writable
+  $('newDoc').disabled=!writable || offline
+  $('toolbar').hidden=!writable
+  $('readOnly').hidden=writable || !active || denied
+  $('docs').inert=offline
+  $('trashToggle').disabled=offline
+  $('docs').setAttribute('aria-disabled',String(offline))
+  for (const id of ['team','share','history','account','signOut']) $(id).disabled=offline || denied
+  $('signIn').inert=offline
+  $('demo').hidden=!auth || !navigator.onLine || denied
+  $('demo').textContent=paused?'Reconnect':'Test offline'
+  $('reconnect').hidden=!paused || !navigator.onLine
+  $('offlineInfo').hidden=!offline || denied
+  $('offlineText').textContent=!active?'Reconnect to open or create documents.':active.storageFailed
+    ? 'Offline. Keep this tab open until you reconnect.'
+    : writable?'Offline. Edits stay on this device until you reconnect. Opening or creating documents needs a connection.'
+      :'Offline. Reconnect to open another document.'
+}
+function unavailable(reason) {
+  const removed=reason==='removed', empty=reason==='empty', offline=reason==='offline'
+  const screen=$('unavailable')
+  document.body.classList.remove('booting')
+  document.body.classList.add('unavailable')
+  screen.hidden=false
+  $('unavailableHeading').textContent=removed?'You no longer have workspace access':empty?'No documents yet':'This document isn’t available'
+  $('unavailableDetail').textContent=removed?'Ask the workspace owner for access or sign in with another account.':
+    empty?(writable?'Create the first document for your team.':'Your team hasn’t shared any documents yet.'):
+    'The link may be incorrect, or someone may have moved this document to the trash.'
+  const action=$('unavailableAction')
+  if (offline) {
+    $('sidebar').hidden=true
+    $('menu').hidden=true
+    $('unavailableHeading').textContent='You’re offline'
+    $('unavailableDetail').textContent='Reconnect to open this document. Relay will check for saved drafts when you return.'
+    action.textContent='Try again'
+    action.onclick=()=>location.reload()
+    window.addEventListener('online',()=>location.reload(),{once:true})
+    return
+  }
+  action.textContent=removed?'Sign out':empty?(writable?'New document':'Refresh'):'Back to workspace'
+  action.onclick=()=>{
+    if (removed && auth) location.assign('/?signin=1')
+    else if (removed) $('signOut').click()
+    else if (empty && writable) $('newDoc').click()
+    else location.assign('/')
+  }
+  if (removed) {
+    $('sidebar').hidden=true
+    $('menu').hidden=true
+    $('signOut').disabled=false
+  } else {
+    updateControls()
+    if (!active) list()
+  }
+  $('unavailableHeading').focus()
 }
 async function request(path, method = 'GET', body, token) {
   if (paused) throw Error('Sync paused')
@@ -36,7 +103,7 @@ async function request(path, method = 'GET', body, token) {
     if (!auth && res.status===401) leave()
     const message = {400:'Check the document length.', 401:'Sign-in failed. Use the LocalRelay launcher.',
       403:'Access denied. Reload to check your membership.',404:'This note is unavailable.',
-      409:'Merging a newer revision…'}
+      409:'Merging a newer version…'}
     throw Object.assign(Error(message[res.status] || 'Unable to reach the workspace.'), {code:res.status})
   }
   if(res.status===204) return null
@@ -48,9 +115,10 @@ async function request(path, method = 'GET', body, token) {
 const write = (path, method, data) => lock('relay-write', async () =>
   request(path, method, data, await request('csrf')))
 
+const restoreOrigin=Symbol('restore')
 function extensions(doc) {
-  return [StarterKit.configure({undoRedo:false, link:false, heading:{levels:[2]}}),
-    Collaboration.configure({document:doc})]
+  return [StarterKit.configure({undoRedo:false, link:links, heading:{levels:[1,2]}}),
+    Collaboration.configure({document:doc,yUndoOptions:{trackedOrigins:[restoreOrigin]}})]
 }
 function initial(title, html, clientID) {
   const doc = new Y.Doc()
@@ -82,7 +150,7 @@ function renamed(content, title) {
     Y.applyUpdate(doc,decode(content))
     doc.getMap('meta').set('title',title)
     const result=encode(doc)
-    if (result.length>100000) throw Error('This revision is too large to copy with a new title.')
+    if (result.length>100000) throw Error('This version is too large to copy with a new title.')
     return result
   } finally { doc.destroy() }
 }
@@ -92,31 +160,17 @@ const examples = [
   ['Shot list','<h2>First light</h2><p>Begin with a wide frame of the water. Stay with the shot as the first boat crosses.</p><blockquote>Hold for ten seconds after the last ripple.</blockquote>'],
   ['Expedition brief','<p>We’re heading into the <strong>Dolomites</strong> for a three-day field study of light, water and the people who live between the peaks.</p><h2>What we’re looking for</h2><p>A quiet portrait of the valley, from the first boats on the lake to the last hikers coming down from the ridge.</p><ul><li><strong>Dawn</strong> — catch the reflection before the wind picks up.</li><li><strong>Midday</strong> — record conversations at the mountain hut.</li><li><strong>Dusk</strong> — follow the last light through the trees.</li></ul><blockquote>Leave room in the schedule for the unexpected.</blockquote>']
 ]
-const icon = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M14 3H5v18h14V8zM14 3v6h5M8 13h8M8 17h5"/></svg>'
-function list() {
-  const root = $('docs')
-  root.replaceChildren()
-  for (const item of documents) {
-    if (!item.title.toLowerCase().includes($('search').value.toLowerCase())) continue
-    const button = document.createElement('button')
-    button.className = 'doc' + (item.id === active?.id ? ' active' : '')
-    button.innerHTML = icon + '<span></span>'
-    button.lastChild.textContent = item.title
-    button.onclick = () => navigate(item.id)
-    root.append(button)
-  }
-  if (!root.childElementCount) root.textContent = 'No documents found'
-}
+const shelf=library({request,write,navigate,renamed,state:()=>({active,writable,closeSidebar}),offline:isOffline})
+function list() { shelf.render() }
 function refreshTitle() {
   const name = active.doc.getMap('meta').get('title') || 'Untitled'
-  if (document.activeElement !== $('title')) $('title').value = name
+  if (document.activeElement !== $('title')) $('title').value = name==='Untitled'?'':name
   $('crumb').textContent = name
   document.title = name + ' · Relay'
-  const item = documents.find(x=>x.id === active.id)
-  if (item) item.title = name
   list()
 }
 function details(editor) {
+  $('editor').classList.toggle('empty',editor.isEmpty)
   const count = editor.getText().match(/\S+/g)?.length || 0
   $('stats').textContent = count + (count===1?' word':' words')+'  ·  '+ Math.max(1,Math.ceil(count/200))+' min read'
   for (const b of controls) {
@@ -138,6 +192,7 @@ function changed() {
     if (paused || !navigator.onLine) status('offline','Saved locally')
     else status('saving','Saving…')
   } catch { a.storageFailed=true; error(Error('Draft storage unavailable. Keep this tab open.')) }
+  if (isOffline()) updateControls()
   // Batch a short burst, but keep publishing during continuous typing.
   a.firstKeyAt ??= performance.now()
   schedule(Math.min(180, Math.max(0, a.firstKeyAt+1200-performance.now())))
@@ -154,35 +209,54 @@ function mount(row) {
   if (writable) doc=journal.recover(doc)
   const recovering=journal.hasPending()
   active = {doc,journal,recovering,id:row.id,version:row.version,committed:row.content,dirty:recovering,edits:0,receiving:true,incremental:row.incremental}
+  active.originalTitle=row.title
   $('notice').textContent=journal.warning()
   active.editor = new Editor({
     element:$('editor'), extensions:extensions(doc), editable:writable,
-    editorProps:{attributes:{'aria-label':'Document body',spellcheck:'true'}},
+    editorProps:{
+      attributes:{'aria-label':'Document body',spellcheck:'true'},
+      handleClick:openLink, transformPastedHTML:pasteHtml, transformPastedText:pasteText
+    },
     onTransaction:({editor})=>details(editor)
+  })
+  // Only the restoring editor tracks this action. Remote updates keep their
+  // normal untracked origin. Undo and redo must move title and body together.
+  active.undo=yUndoPluginKey.getState(active.editor.state).undoManager
+  active.undo.addToScope(doc.getMap('meta'))
+  doc.getMap('meta').observe((event,transaction)=>{
+    if (transaction.origin===active.undo && event.keysChanged.has('title')) refreshTitle()
   })
   doc.on('update',changed)
   active.receiving=false
   $('title').readOnly=!writable
   controls.forEach(b=>b.disabled=!writable)
-  $('newDoc').disabled=!writable
-  $('account').disabled=false
+  updateControls()
   details(active.editor)
   refreshTitle()
   revision()
-  $('history').disabled=false
+  if (sessionStorage.relayNewDocument===row.id) {
+    delete sessionStorage.relayNewDocument
+    if (writable) $('title').focus()
+  }
   status(recovering?'saving':'saved',recovering?'Recovering…':writable?'Saved':'View only')
   room=liveRoom({
     account,
     editor: active.editor,
     roleChanged(role) {
+      workspaceRole=role
       const allowed=role==='owner'||role==='editor'
       if (allowed===writable || denied) return
       writable=allowed
+      if (!allowed) pendingNavigation=null
       active.editor.setEditable(allowed)
+      list()
+      $('docActions').close()
       $('title').readOnly=!allowed
-      $('newDoc').disabled=!allowed
+      updateControls()
+      $('linkDialog').close()
       controls.forEach(b=>b.disabled=!allowed)
       $('versions').close()
+      $('restorePrompt').close()
       $('teamDialog').close()
       if (!auth) document.querySelector('.profile-caption').textContent=role
       if (active.dirty && !allowed) {
@@ -204,8 +278,9 @@ function mount(row) {
       if (announced>active.version && !busy) schedule(0)
     },
     accessLost() {
-      if (!auth) request('me').catch(()=>{})
       denied=true
+      forgetTab()
+      pendingNavigation=null
       writable=false
       clearTimeout(timer)
       active.editor.setEditable(false)
@@ -215,35 +290,66 @@ function mount(row) {
       for (const modal of document.querySelectorAll('dialog[open]')) modal.close()
       $('versions').close()
       $('notice').classList.remove('recovered')
-      error(Error('Access lost. Sync stopped. Any pending changes remain on this device.'))
+      if (active.dirty) {
+        error(Error('Your edits have not been shared. Copy them before leaving.'))
+        // The socket closes for both removal and Trash. Only identify a
+        // trashed note if the current account can still see that workspace.
+        request('documents?trash=true').then(rows=>{
+          if (rows.some(item=>item.id===row.id)) {
+            error(Error('This document was moved to Trash. Your edits have not been shared. Copy them before leaving, or ask an editor to restore the document.'))
+          }
+        }).catch(e=>{
+          if (e.code===403) error(Error('You no longer have workspace access. Copy your unsent edits before leaving.'))
+        })
+        return
+      }
+      unavailable()
+      request('me').catch(e=>{ if (e.code===403) unavailable('removed') })
     }
   })
-  room.connect()
+  if (!navigator.onLine) {
+    room.pause()
+    status('offline',active.dirty?'Saved locally':'Offline')
+    saveForReload()
+  } else room.connect()
   if (recovering) schedule(0)
 }
-window.addEventListener('pagehide',()=>room?.stop())
+function saveForReload() {
+  if (!navigator.onLine && active && !denied) {
+    rememberTab(active,account,Boolean(auth),workspaceRole)
+  }
+}
+window.addEventListener('pagehide',()=>{saveForReload();room?.stop()})
 window.addEventListener('hashchange',()=>{
   if (!active || location.hash==='#'+active.id) return
-  if (active.dirty || paused) {
+  if (active.dirty || isOffline()) {
     history.replaceState(null,'','#'+active.id)
     $('notice').textContent='Reconnect and save your changes before opening a different link.'
   } else location.reload()
 })
 window.addEventListener('pageshow',e=>{if(e.persisted&&!paused&&!denied)room?.connect()})
 window.addEventListener('offline',()=>{
-  if (paused||denied) return
+  pendingNavigation=null
+  if (!account || denied) return
+  updateControls()
+  for (const id of ['teamDialog','accessDialog','docActions','versions','restorePrompt']) $(id).close()
+  if (!active) return
+  saveForReload()
   room?.pause()
   status('offline',active?.dirty&&!active.storageFailed?'Saved locally':'Offline')
 })
 window.addEventListener('online',()=>{
-  if (paused||denied) return
+  forgetTab()
+  if (!account || denied) return
+  updateControls()
+  if (paused || !active) return
   room?.connect()
   schedule(0)
 })
-function revision() { $('revision').textContent='Revision '+active.version }
+function revision() { $('revision').textContent='Version '+active.version }
 function schedule(ms) {
   clearTimeout(timer)
-  if (!paused && !denied) timer=setTimeout(sync,ms)
+  if (!isOffline() && !denied) timer=setTimeout(sync,ms)
 }
 // Keep a separate committed baseline. The editor may have received more local
 // keystrokes while a save or a catch-up read was in flight.
@@ -286,7 +392,7 @@ async function sendUpdate(a,path,content,current) {
   return pending.edits
 }
 async function sync() {
-  if (busy || paused || !active || denied || (active.dirty && !writable)) return
+  if (busy || isOffline() || !active || denied || (active.dirty && !writable)) return
   const a=active
   busy=true
   let next=null
@@ -334,10 +440,10 @@ async function sync() {
         }
       } else next=250
     }
-    if (!paused && !denied) {
+    if (!isOffline() && !denied) {
       if (!a.recoveredVersion) $('notice').textContent=a.storageFailed?'Keep this tab open until saved.':a.journal.warning()
       if (a.recoveredVersion && !$('notice').querySelector('button')) {
-        $('notice').textContent='Offline draft recovered and saved in revision '+a.recoveredVersion+'. '+a.journal.warning()
+        $('notice').textContent='Offline draft recovered and saved in version '+a.recoveredVersion+'. '+a.journal.warning()
         $('notice').classList.add('recovered')
         const review=document.createElement('button')
         review.textContent='Review changes'
@@ -353,9 +459,17 @@ async function sync() {
         $('notice').append(dismiss)
       }
       status(a.dirty?'saving':'saved',a.dirty?'Saving…':writable?'Saved':'View only')
+      if (pendingNavigation && !a.dirty) {
+        const proceed=pendingNavigation
+        pendingNavigation=null
+        // A new document can take another request. Let sync finish so edits
+        // made during creation can still save before the page changes.
+        proceed().catch(error)
+      }
     }
   } catch(e) {
-    if (!paused && !denied) {
+    if (e.code!==409 || a.incremental) pendingNavigation=null
+    if (!isOffline() && !denied) {
       if (e.code===404 || e.code===401) return room.denied()
       if (e.code===409 && !a.incremental) { a.needsRead=true; status('saving','Merging…'); next=40 }
       else if (a.incremental && [400,409,413].includes(e.code)) {
@@ -378,14 +492,21 @@ async function sync() {
     else if (mode!=='live') schedule(2000)
   }
 }
+// A click during debounce or an in-flight write waits for the newest edit.
+// Keep only the last destination and discard it if saving fails or goes offline.
+function waitForSave(proceed) {
+  pendingNavigation=null
+  if (!active?.dirty) return false
+  if (!writable || denied || isOffline()) return true
+  pendingNavigation=proceed
+  status('saving','Saving…')
+  schedule(0)
+  return true
+}
 async function navigate(id, user) {
   closeSidebar()
-  if (id===active?.id && !user) return
-  if (paused || active?.dirty) {
-    $('notice').textContent='Reconnect and wait for your changes to save before switching.'
-    if (!paused) schedule(0)
-    return
-  }
+  if (id===active?.id && !user) { pendingNavigation=null; return }
+  if (isOffline() || waitForSave(()=>navigate(id,user))) return
   if (user) sessionStorage.relayAccount=user
   history.replaceState(null,'','#'+id)
   location.reload()
@@ -395,33 +516,48 @@ $('title').oninput=()=>{
   active.doc.getMap('meta').set('title',$('title').value.trim()||'Untitled')
   refreshTitle()
 }
-$('title').onblur=()=>{ if (active) $('title').value=active.doc.getMap('meta').get('title') }
-$('title').onkeydown=e=>{if(e.key==='Enter')active.editor.commands.focus('start')}
-$('search').oninput=list
-$('newDoc').onclick=async()=>{
-  if (!writable || paused || active?.dirty) return error(Error('Wait for your document to sync before creating another.'))
+$('title').onblur=()=>{
+  if (!active) return
+  const name=active.doc.getMap('meta').get('title')
+  $('title').value=name==='Untitled'?'':name
+}
+$('title').onkeydown=e=>{if(e.key==='Enter' && !e.isComposing)active.editor.commands.focus('start')}
+$('skip').onclick=()=>{
+  if (!active || denied) return $('unavailableHeading').focus()
+  if (writable) active.editor.commands.focus('start')
+  else $('title').focus()
+}
+$('newDoc').onclick=async function createNote(){
+  if (!writable || isOffline()) return
+  if (waitForSave(createNote)) return
   $('newDoc').disabled=true
   try {
     const row=await write('documents','POST',initial('Untitled','<p></p>'))
+    sessionStorage.relayNewDocument=row.id
     await navigate(row.id)
   } catch(e) { error(e) }
-  finally { $('newDoc').disabled=false }
+  finally { $('newDoc').disabled=!writable || isOffline() }
 }
 $('demo').onclick=()=>{
+  if (!auth || !navigator.onLine || !active || denied) return
+  pendingNavigation=null
+  $('connections').close()
   if (active) active.recoveredVersion=null
   $('notice').classList.remove('recovered')
   paused=!paused
   if (paused) room?.pause()
   else room?.connect()
-  $('demo').textContent=paused?'Reconnect':'Test offline'
-  status(paused?'offline':'saving',paused?'Offline':'Syncing…')
-  $('notice').textContent=paused?'Sync paused for this tab. Reconnect to merge edits.':''
+  updateControls()
+  status(paused?'offline':'saving',paused?(active.dirty&&!active.storageFailed?'Saved locally':'Offline'):'Syncing…')
+  $('notice').textContent=active.journal.warning()
   schedule(0)
 }
+$('reconnect').onclick=()=>$('demo').click()
 for (const b of controls) {
   b.onmousedown=e=>e.preventDefault()
   b.onclick=()=>{
     if(!writable)return
+    if(b.dataset.cmd==='link') return editLink(active.editor)
     const chain=active.editor.chain().focus()
     const operations={bold:()=>chain.toggleBold(),italic:()=>chain.toggleItalic(),
       h2:()=>chain.toggleHeading({level:2}),bullet:()=>chain.toggleBulletList(),
@@ -429,8 +565,10 @@ for (const b of controls) {
     operations[b.dataset.cmd]().run()
   }
 }
-$('share').onclick=async()=>{
-  const modal=$('shareDialog'), link=$('documentLink')
+let copyTimer
+$('share').onclick=()=>{
+  if (!active || isOffline() || denied) return
+  const modal=$('teamDialog'), link=$('documentLink')
   const peer=account==='sam'?'Alice':'Sam'
   const url=location.origin+'/'+location.hash
   $('openPeer').hidden=!auth
@@ -439,33 +577,33 @@ $('share').onclick=async()=>{
     window.open('/?as='+peer.toLowerCase()+location.hash,'_blank','noopener')
     modal.close()
   }
-  $('shareHeading').textContent=auth?'Open a second tab':'Share document'
-  $('shareHelp').textContent=auth
-    ? 'Edit the same document as '+peer+' in another tab. This demo link works on this computer while Relay is running.'
-    : 'Only workspace members can open this link.'
+  $('shareTitle').textContent=$('crumb').textContent
+  $('copyResult').textContent=''
   $('manualCopy').hidden=true
-  $('copyDocument').textContent='Copy link'
-  $('closeShare').onclick=()=>modal.close()
   link.onclick=()=>link.select()
-  const copy=async()=>{
+  $('copyDocument').onclick=async()=>{
     try {
       await navigator.clipboard.writeText(url)
-      if (modal.open) $('copyDocument').textContent='Copied'
-      else if (!auth) $('notice').textContent='Link copied. Only workspace members can open it.'
+      if (!modal.open) return
+      $('manualCopy').hidden=true
+      $('copyResult').textContent='Link copied'
+      clearTimeout(copyTimer)
+      copyTimer=setTimeout(()=>{ $('copyResult').textContent='' },2000)
     } catch {
-      if (auth && !modal.open) return
+      if (!modal.open) return
+      $('copyResult').textContent=''
       $('manualCopy').hidden=false
       link.value=url
-      if (!modal.open) modal.showModal()
       link.select()
     }
   }
-  $('copyDocument').onclick=copy
-  if (auth) modal.showModal()
-  else await copy()
+  openTeam(true)
 }
 async function start() {
-  const identity=await identify()
+  installShell()
+  const offline=resumeTab()
+  if (!navigator.onLine && !offline) return unavailable('offline')
+  const identity=offline||await identify()
   if (!identity) return
   account=identity.account
   if (identity.fixture) auth='Basic ' + btoa(account + ':' + account + '-local-only')
@@ -475,26 +613,40 @@ async function start() {
     return
   }
   closeSidebar=profile({...identity,write,unsaved:()=>paused || active?.dirty,
-    switchTo:user=>navigate(active.id,user)})
-  const me=await request('me')
-  team(me,request,write)
+    switchTo:user=>navigate(active?.id||'',user)})
+  const me=offline?{username:account,role:offline.role}:await request('me')
+  workspaceRole=me.role
+  openTeam=team(me,request,write)
   writable=me.role==='owner'||me.role==='editor'
+  if (offline) {
+    shelf.start([offline.row])
+    mount(offline.row)
+    return
+  }
   documents=await lock('relay-bootstrap',async()=>{
     const rows=await request('documents')
-    if (!rows.length && writable) {
-      for (const [name,html] of examples) rows.unshift(await write('documents','POST',initial(name,html)))
+    if (!rows.length && writable && !(await request('documents?trash=true')).length) {
+      return write('documents/initialize','POST',{documents:examples.map(([name,html])=>initial(name,html))})
     }
     return rows
   })
+  shelf.start(documents)
   const id=location.hash.slice(1)||documents.find(x=>x.title==='Expedition brief')?.id||documents[0]?.id
-  if (!id || !documents.some(x=>x.id===id)) throw Error('Document unavailable. Open the workspace home.')
+  if (!id) return unavailable('empty')
+  if (!documents.some(x=>x.id===id)) return unavailable()
   const row=await request('documents/'+id)
   history.replaceState(null,'','#'+id)
   mount(row)
+  if (sessionStorage.relayRename===id && writable) {
+    delete sessionStorage.relayRename
+    $('title').focus()
+    $('title').select()
+  }
 }
 function historyViewer() {
   const modal=$('versions'), rail=$('timeline'), message=$('historyMessage'), copy=$('copyVersion')
-  let preview, snapshot, serial=0, endpoint, latest
+  const restore=$('restoreVersion'), prompt=$('restorePrompt')
+  let preview, snapshot, serial=0, endpoint, latest, addVersion
   const date=new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'})
   function reset() {
     serial++
@@ -502,6 +654,9 @@ function historyViewer() {
     preview=null
     snapshot=null
     copy.disabled=true
+    restore.hidden=true
+    $('comparison').hidden=true
+    $('comparison').open=false
     $('snapshotTitle').textContent=''
     $('byline').textContent=''
     $('preview').replaceChildren()
@@ -511,21 +666,28 @@ function historyViewer() {
     const current=serial
     rail.querySelector('.selected')?.classList.remove('selected')
     button.classList.add('selected')
-    message.textContent='Loading revision…'
+    message.textContent='Loading version…'
     try {
       const row=await request(endpoint+'/'+item.version)
       if (current!==serial) return
       $('snapshotTitle').textContent=row.title
-      $('byline').textContent='Revision '+row.version+' · Saved by '+item.author+' · '+date.format(new Date(item.savedAt))
+      $('byline').textContent='Version '+row.version+' · Saved by '+item.author+' · '+date.format(new Date(item.savedAt))
       if (row.content.startsWith('y1:')) {
         const doc=new Y.Doc()
         Y.applyUpdate(doc,decode(row.content))
-        preview=new Editor({element:$('preview'),extensions:extensions(doc),editable:false})
+        preview=new Editor({element:$('preview'),extensions:extensions(doc),editable:false,editorProps:{handleClick:openLink}})
       } else $('preview').textContent=row.content
       $('snapshot').scrollTop=0
       snapshot=row
       message.textContent=writable?'A copy leaves the original unchanged.':'Read-only access'
       copy.disabled=!writable || active.dirty
+      if (row.version!==latest) {
+        restore.hidden=!writable
+        restore.disabled=active.dirty || latest!==active.version
+        $('comparison').hidden=false
+        compareText($('changes'),{title:$('crumb').textContent,body:active.editor.getText()},
+          {title:row.title,body:preview?preview.getText():row.content})
+      }
     } catch (e) {if (current===serial) message.textContent=e.message}
   }
   async function load(before) {
@@ -533,17 +695,20 @@ function historyViewer() {
     try {
       const entries=await request(endpoint+(before?'?before='+before:''))
       if (endpoint!==session || !modal.open) return
-      if (!before) latest=entries[0]?.version
+      if (!before) {
+        latest=entries[0]?.version
+        addVersion=versionGroups(rail)
+      }
       for (const item of entries) {
         const button=document.createElement('button')
         button.dataset.version=item.version
         const name=document.createElement('strong')
-        name.textContent='Revision '+item.version+(item.version===latest?'  ·  Latest':'')
+        name.textContent='Version '+item.version+(item.version===latest?'  ·  Latest':'')
         const info=document.createElement('span')
         info.textContent=item.author+'  ·  '+date.format(new Date(item.savedAt))
         button.append(name,info)
         button.onclick=()=>select(item,button)
-        rail.append(button)
+        addVersion(item,button)
       }
       if(entries.length===30 && entries.at(-1).version>1) {
         const more=document.createElement('button')
@@ -551,7 +716,7 @@ function historyViewer() {
         more.onclick=()=>{more.remove();load(entries.at(-1).version)}
         rail.append(more)
       }
-      if(!before && entries.length) select(entries[0],rail.firstChild)
+      if(!before && entries.length) select(entries[0],rail.querySelector('[data-version]'))
     } catch(e) {message.textContent=e.message}
   }
   $('history').onclick=()=>{
@@ -564,11 +729,47 @@ function historyViewer() {
   }
   $('closeHistory').onclick=()=>modal.close()
   modal.onclose=()=>{endpoint=null;reset()}
+  restore.onclick=()=>{
+    if (!snapshot || !writable) return
+    $('restoreHelp').textContent='Replace the shared title and text with version '+snapshot.version+
+      '? Your current version will remain in history.'
+    prompt.showModal()
+  }
+  $('cancelRestore').onclick=()=>prompt.close()
+  $('confirmRestore').onclick=()=>{
+    prompt.close()
+    if (!snapshot || !writable || isOffline() || denied) return
+    if (active.dirty || latest!==active.version || announced>latest) {
+      message.textContent='The document changed. Reopen history to review the latest version.'
+      return
+    }
+    // Apply the historical content as one new edit on the current Yjs history.
+    // Test its encoded size in isolation before touching the shared document.
+    const draft=new Y.Doc()
+    let temp
+    try {
+      Y.applyUpdate(draft,Y.encodeStateAsUpdate(active.doc))
+      temp=new Editor({element:document.createElement('div'),extensions:extensions(draft)})
+      const paragraph=document.createElement('p')
+      paragraph.textContent=snapshot.content
+      temp.commands.setContent(preview?preview.getJSON():paragraph.outerHTML)
+      draft.getMap('meta').set('title',snapshot.title)
+      if (encode(draft).length>100000) throw Error('This document is too large to restore. Try saving a copy.')
+      const update=Y.encodeStateAsUpdate(draft,Y.encodeStateVector(active.doc))
+      active.undo.stopCapturing()
+      Y.applyUpdate(active.doc,update,restoreOrigin)
+      active.undo.stopCapturing()
+      refreshTitle()
+      modal.close()
+      schedule(0)
+    } catch (e) { message.textContent=e.message }
+    finally { temp?.destroy();draft.destroy() }
+  }
   copy.onclick=async()=>{
     if (!snapshot || !writable || active.dirty) return
     copy.disabled=true
     const prefix=snapshot.title.slice(0,160).replace(/[\uD800-\uDBFF]$/, '')
-    const title=prefix+' (revision '+snapshot.version+')'
+    const title=prefix+' (version '+snapshot.version+')'
     try {
       const row=await write('documents','POST',{title,content:renamed(snapshot.content,title)})
       navigate(row.id)
@@ -576,4 +777,8 @@ function historyViewer() {
   }
 }
 historyViewer()
-start().catch(error)
+start().catch(e=>{
+  if (e.code===403) return unavailable('removed')
+  if (e.code===404) return unavailable()
+  error(e)
+})
