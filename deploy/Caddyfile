@@ -1,0 +1,30 @@
+{
+	admin off
+}
+{$SITE_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+	}
+
+	request_body {
+		max_size 1MB
+	}
+
+	# Says only whether the app and its database work. The rest of the
+	# management port stays private.
+	handle /healthz {
+		rewrite * /actuator/health
+		reverse_proxy a:9090
+	}
+
+	handle {
+		# Caddy replaces any X-Forwarded-For the visitor sends, and the usage
+		# limits rely on that.
+		reverse_proxy a:8080
+	}
+}

@@ -1,20 +1,25 @@
 package dev.relay;
 
 import jakarta.servlet.DispatcherType;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import java.security.Principal;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -22,9 +27,11 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -95,10 +102,30 @@ class SecurityConfig implements WebMvcConfigurer {
                 .build();
     }
 
+    /**
+     * A demo visitor can open a second window as their teammate. Tabs share one cookie, so
+     * the tab names its seat. The only other name accepted is the partner stored in the
+     * session, and the change lasts for this request. Not a bean, as in SignInLimits.
+     */
+    private static OncePerRequestFilter seatFilter() {
+        return new OncePerRequestFilter() {
+            @Override protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
+                    FilterChain chain) throws ServletException, IOException {
+                var seat = GuestSeat.of(SecurityContextHolder.getContext().getAuthentication());
+                if (seat != null && seat.partner().equals(request.getHeader("X-Relay-Account"))) {
+                    var context = SecurityContextHolder.createEmptyContext();
+                    context.setAuthentication(GuestController.authentication(seat.other()));
+                    SecurityContextHolder.setContext(context);
+                }
+                chain.doFilter(request, response);
+            }
+        };
+    }
+
     @Bean
     SecurityFilterChain apiSecurity(HttpSecurity http, Accounts accounts,
             InMemoryUserDetailsManager fixtures, PasswordEncoder passwords, LiveDocuments live,
-            SignInLimits limits) throws Exception {
+            SignInLimits limits, Guests guests, GuestLimits guestLimits) throws Exception {
         UserDetailsService users = name -> fixtures.userExists(name)
                 ? fixtures.loadUserByUsername(name) : accounts.loadUserByUsername(name);
         return http.authenticationManager(authenticateWith(users, passwords))
@@ -107,13 +134,16 @@ class SecurityConfig implements WebMvcConfigurer {
                         // this, signing out during a save would hide its committed result.
                         .dispatcherTypeMatchers(DispatcherType.ERROR, DispatcherType.ASYNC).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/csrf", "/api/session").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/invitations/accept", "/api/invitations/preview").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/invitations/accept", "/api/invitations/preview",
+                                "/api/demo").permitAll()
                         .requestMatchers("/api/**").authenticated()
                         .requestMatchers(HttpMethod.GET, "/**").permitAll()
                         .anyRequest().denyAll())
                 .requestCache(c -> c.disable())
                 .sessionManagement(s -> s.sessionFixation(f -> f.newSession()))
                 .addFilterBefore(limits.filter(), UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(guestLimits.filter(), CsrfFilter.class)
+                .addFilterAfter(seatFilter(), CsrfFilter.class)
                 .formLogin(f -> f.loginProcessingUrl("/api/login")
                         .successHandler((req,res,auth) -> {
                             limits.succeeded(limits.address(req), SignInLimits.username(req));
@@ -128,6 +158,15 @@ class SecurityConfig implements WebMvcConfigurer {
                         })
                         .permitAll())
                 .logout(logout -> logout.logoutUrl("/api/logout")
+                        .addLogoutHandler((req,res,auth) -> {
+                            var seat = GuestSeat.of(auth);
+                            if (seat == null) return;
+                            try {
+                                guests.end(seat);
+                            } catch (DataAccessException unavailable) {
+                                // Still sign out. The workspace expires by itself.
+                            }
+                        })
                         .logoutSuccessHandler((req,res,auth) -> res.setStatus(204)))
                 .exceptionHandling(errors -> errors.authenticationEntryPoint((req,res,err) -> res.setStatus(401)))
                 .build();
@@ -136,10 +175,17 @@ class SecurityConfig implements WebMvcConfigurer {
 
 @RestController
 class SessionController {
-    record SessionInfo(boolean demo, String username) {}
+    record SessionInfo(boolean demo, String username, boolean guests, GuestController.Info guest) {}
+
+    private final Guests guests;
+
+    SessionController(Guests guests) {
+        this.guests = guests;
+    }
 
     @GetMapping("/api/session")
     SessionInfo session(Principal principal, @Value("${relay.demo.enabled:false}") boolean demo) {
-        return new SessionInfo(demo, principal == null ? null : principal.getName());
+        return new SessionInfo(demo, principal == null ? null : principal.getName(),
+                guests.enabled(), GuestController.Info.of(GuestSeat.of(principal)));
     }
 }

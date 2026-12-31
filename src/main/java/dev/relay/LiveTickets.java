@@ -22,11 +22,11 @@ import org.springframework.web.socket.server.HandshakeInterceptor;
 
 @RestController
 class LiveTickets implements HandshakeInterceptor {
-    record Grant(UUID document, String username, Instant expires, SessionLease lease) {}
+    record Grant(UUID document, String username, Instant expires, SessionLease lease, boolean guest) {}
     record Ticket(String ticket) {}
 
     private final DocumentStore store;
-    private static final int MAX_PENDING = 512, MAX_PER_USER = 32;
+    private static final int MAX_PENDING = 512, MAX_PER_USER = 32, MAX_PER_GUEST = 4;
     private final Map<String, Grant> pending = new LinkedHashMap<>();
 
     LiveTickets(DocumentStore store) {
@@ -39,6 +39,7 @@ class LiveTickets implements HandshakeInterceptor {
     Ticket issue(Principal principal, @PathVariable UUID id, HttpServletRequest request,
             @Value("${relay.demo.enabled:false}") boolean demo) {
         String user = principal.getName();
+        boolean guest = GuestSeat.of(principal) != null;
         SessionLease lease = null;
         if (!demo || request.getHeader("Authorization") == null) {
             lease = SessionLease.from(request);
@@ -52,10 +53,10 @@ class LiveTickets implements HandshakeInterceptor {
             // works and it cannot crowd out other people.
             var own = pending.entrySet().stream().filter(t -> t.getValue().username().equals(user))
                     .map(Map.Entry::getKey).toList();
-            if (own.size() >= MAX_PER_USER) pending.remove(own.getFirst());
+            if (own.size() >= (guest ? MAX_PER_GUEST : MAX_PER_USER)) pending.remove(own.getFirst());
             if (pending.size() >= MAX_PENDING) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS);
             String key = UUID.randomUUID().toString();
-            pending.put(key, new Grant(id, user, now.plusSeconds(15), lease));
+            pending.put(key, new Grant(id, user, now.plusSeconds(15), lease, guest));
             return new Ticket(key);
         }
     }

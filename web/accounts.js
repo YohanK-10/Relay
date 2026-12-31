@@ -24,8 +24,34 @@ function warn(message) {
   $('authError').textContent=message
   $('authError').hidden=false
 }
-export function leave() {
-  location.replace('/?signin=1'+location.hash)
+export function leave(fragment=location.hash) {
+  location.replace('/?signin=1'+fragment)
+}
+// Both demo seats share one cookie, so each tab remembers which one it holds. The
+// partner's name is unique to a demo, so a value left by an earlier one never matches.
+function seat({username,partner}) {
+  if (new URLSearchParams(location.search).get('as')==='teammate') sessionStorage.relaySeat=partner
+  const account=sessionStorage.relaySeat===partner ? partner : username
+  sessionStorage.relaySeat=account
+  if (location.search) history.replaceState(null,'','/'+location.hash)
+  return account
+}
+export async function newDemo(button, report) {
+  button.disabled=true
+  try {
+    const res=await sessionPost('demo')
+    if (res.ok) {
+      // The old address may name a document that the new workspace does not have.
+      location.replace('/')
+      return
+    }
+    report({404:'The demo is not available right now.',
+      409:'You are already signed in. Reload to open your workspace.',
+      429:'Too many demos were started from this network. Try again later.',
+      503:'Every demo workspace is in use. Try again in a few minutes.'}[res.status] ||
+      'Unable to start the demo. Try again.')
+  } catch { report('Unable to reach Relay. Check your connection and try again.') }
+  button.disabled=false
 }
 export async function identify() {
   let session
@@ -39,7 +65,11 @@ export async function identify() {
     return
   }
   if (invite === null) {
-    if (session.username) return {account:session.username, fixture:false}
+    if (session.guest) return {account:seat(session.guest), fixture:false, guest:session.guest}
+    if (session.username) {
+      delete sessionStorage.relaySeat
+      return {account:session.username, fixture:false}
+    }
     if (session.demo && !new URLSearchParams(location.search).has('signin')) {
       const saved=sessionStorage.relayAccount
       return {account:['alice','sam','eve'].includes(saved) ? saved : 'alice', fixture:true}
@@ -92,12 +122,27 @@ export async function identify() {
   }
   const form=$(joining?'joinForm':'loginForm')
   form.hidden=false
-  $('demoHint').hidden=!session.demo
+  $('demoHint').hidden=!session.demo || session.guests
+  if (session.guests && !joining) {
+    $('guestEntry').hidden=false
+    if (!location.hash) $('loginIntro').textContent='Already have an account? Sign in to your workspace.'
+    if (sessionStorage.relaySeat) {
+      $('guestHeading').textContent='This demo has ended'
+      $('tryDemo').textContent='Start a new demo'
+    }
+    delete sessionStorage.relaySeat
+    $('tryDemo').onclick=()=>{
+      $('authError').hidden=true
+      $('guestEntry').append($('authError'))
+      newDemo($('tryDemo'),warn)
+    }
+  }
   form.onsubmit=async event=>{
     event.preventDefault()
     const submit=$(joining?'joinSubmit':'loginSubmit')
     submit.disabled=true
     $('authError').hidden=true
+    form.after($('authError'))
     let username=$('loginName').value.trim()
     const password=$(joining?'joinPassword':'loginPassword').value
     let joined=false
@@ -173,7 +218,7 @@ function demoSwitcher(account, switchTo) {
   return close
 }
 
-export function profile({account,fixture,write,unsaved,switchTo}) {
+export function profile({account,fixture,guest,write,unsaved,switchTo}) {
   $('avatar').textContent=account[0].toUpperCase()
   $('signIn').hidden=!fixture
   $('signOut').hidden=fixture
@@ -197,23 +242,27 @@ export function profile({account,fixture,write,unsaved,switchTo}) {
   })
   if (!fixture) {
     $('identity').textContent=account
+    if (guest) $('signOut').textContent='End demo'
+    // A demo document cannot be opened after signing in, so do not carry its address over.
+    const exit=()=>guest ? leave('') : leave()
     $('signOut').onclick=async()=>{
       if (unsaved()) {
-        $('notice').textContent='Reconnect and wait for your changes to save before signing out.'
+        $('notice').textContent='Reconnect and wait for your changes to save before '+(guest?'ending the demo.':'signing out.')
         drawer(false)
         return
       }
       try {
         await write('logout','POST')
       } catch {
-        $('notice').textContent='Could not sign out. Reconnect and try again.'
+        $('notice').textContent='Could not '+(guest?'end the demo':'sign out')+'. Reconnect and try again.'
         drawer(false)
         return
       }
       try { localStorage.setItem('relay-logout',crypto.randomUUID()) } catch { /* Storage may be disabled. */ }
-      leave()
+      if (guest) delete sessionStorage.relaySeat
+      exit()
     }
-    window.addEventListener('storage',e=>{ if(e.key==='relay-logout') leave() })
+    window.addEventListener('storage',e=>{ if(e.key==='relay-logout') exit() })
   }
   document.body.classList.remove('booting')
   return ()=>drawer(false)

@@ -14,6 +14,11 @@
     <div id="entry">
       <div id="entryBrand"></div>
       <div>
+        <section id="guestEntry" aria-labelledby="guestHeading" hidden>
+          <h1 id="guestHeading">Try Relay now</h1>
+          <p id="guestIntro">Opens a private temporary workspace. No account needed, and it’s deleted after two hours.</p>
+          <button id="tryDemo" aria-describedby="guestIntro">Try the demo</button>
+        </section>
         <form id="loginForm" hidden>
           <h1>Welcome back</h1>
           <p id="loginIntro">Sign in to your Relay workspace.</p>
@@ -93,6 +98,10 @@
         <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.6"/><path d="M2.5 20v-1a6.5 5 0 0 1 13 0v1M19 8v6m-3-3h6"/></svg>Share
       </button>
     </header>
+    <section id="guestBar" aria-label="Demo workspace" hidden>
+      <span id="guestText"></span>
+      <button id="guestPeer">Open as teammate</button>
+    </section>
     <div id="notice" role="alert"></div>
     <div id="offlineInfo" hidden>
       <span id="offlineText" role="status"></span>
@@ -232,7 +241,7 @@
     <div class="teamBody">
       <section id="sharePanel" hidden>
         <strong id="shareTitle"></strong>
-        <p>Everyone in this workspace can open this document. Only owners and editors can make changes.</p>
+        <p id="shareHelp">Everyone in this workspace can open this document. Only owners and editors can make changes.</p>
         <div class="actions">
           <button id="copyDocument">Copy link</button>
           <button id="openPeer" class="secondary" hidden>Open as Sam</button>

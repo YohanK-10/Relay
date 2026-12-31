@@ -81,7 +81,7 @@ class IntegrityTest {
         when(worker.batch("base", List.of(first.delta(),second.delta()),0))
                 .thenReturn(new YjsWorker.Result("Final","y1:merged",List.of("First","Final"),null));
         var log = new UpdateLog(app.getBean(JdbcClient.class),jdbc,worker,app,
-                app.getBean(PlatformTransactionManager.class));
+                app.getBean(PlatformTransactionManager.class), app.getBean(Guests.class));
         var edits = List.of(first,first,second);
         jdbc.execute("ALTER TABLE document_revisions ADD CONSTRAINT reject_second CHECK (y_update <> 'y1:second')");
         try {
@@ -116,7 +116,7 @@ class IntegrityTest {
         var other = new UpdateLog.Edit("casey", UUID.randomUUID(), "y1:other");
         var worker = mock(YjsWorker.class);
         var log = new UpdateLog(app.getBean(JdbcClient.class), jdbc, worker, app,
-                app.getBean(PlatformTransactionManager.class));
+                app.getBean(PlatformTransactionManager.class), app.getBean(Guests.class));
         when(worker.batch("y1:start", List.of("y1:same"), 0))
                 .thenReturn(new YjsWorker.Result("Winner", "y1:winner", List.of("Winner"), null));
         when(worker.batch("y1:start", List.of("y1:same", "y1:other"), 0)).thenAnswer(call -> {
@@ -139,7 +139,7 @@ class IntegrityTest {
         var edit = new UpdateLog.Edit("casey", UUID.randomUUID(), "y1:pending");
         var worker = mock(YjsWorker.class);
         var log = new UpdateLog(app.getBean(JdbcClient.class), jdbc, worker, app,
-                app.getBean(PlatformTransactionManager.class));
+                app.getBean(PlatformTransactionManager.class), app.getBean(Guests.class));
         when(worker.batch(anyString(), eq(List.of(edit.delta())), eq(0))).thenAnswer(call -> {
             String base = call.getArgument(0);
             int version = Integer.parseInt(base.substring(3));

@@ -56,7 +56,7 @@ class LiveConfiguration implements WebSocketConfigurer {
 class LiveDocuments extends TextWebSocketHandler implements SubProtocolCapable {
     private static final Logger log = LoggerFactory.getLogger(LiveDocuments.class);
     private record Peer(WebSocketSession socket, UUID document, String username, SessionLease lease, LatestFrame out,
-                        CursorState cursor) {
+                        CursorState cursor, boolean guest) {
         boolean valid() { return lease == null || lease.valid(); }
     }
 
@@ -66,6 +66,8 @@ class LiveDocuments extends TextWebSocketHandler implements SubProtocolCapable {
     private record State(String type, long version, List<String> people, int peerCount,
                          String ownRole, List<Cursor> cursors) {}
 
+    // Per visitor. Together they may use half the sockets. Further windows poll over HTTP.
+    private static final int MAX_GUEST_SOCKETS = 4;
     private final JdbcClient jdbc;
     private final ObjectMapper json;
     private final ConcurrentHashMap<String, Peer> peers = new ConcurrentHashMap<>();
@@ -76,6 +78,7 @@ class LiveDocuments extends TextWebSocketHandler implements SubProtocolCapable {
     private final Optional<ReplicaBus> bus;
     private final RelayMetrics metrics;
     private final Semaphore slots;
+    private final int maxGuests;
 
     LiveDocuments(JdbcClient jdbc, ObjectMapper json, Optional<ReplicaBus> bus, RelayMetrics metrics,
                   @Value("${relay.live.max-peers:128}") int limit) {
@@ -84,6 +87,17 @@ class LiveDocuments extends TextWebSocketHandler implements SubProtocolCapable {
         this.bus = bus;
         this.metrics = metrics;
         slots = new Semaphore(limit);
+        maxGuests = limit / 2;
+    }
+
+    private boolean guestsFull(String username) {
+        int all = 0, own = 0;
+        for (var peer : peers.values()) {
+            if (!peer.guest()) continue;
+            all++;
+            if (peer.username().equals(username)) own++;
+        }
+        return all >= maxGuests || own >= MAX_GUEST_SOCKETS;
     }
 
     @Override
@@ -101,6 +115,10 @@ class LiveDocuments extends TextWebSocketHandler implements SubProtocolCapable {
         // The client must fall back to HTTP on overload, not infer revocation.
         session.setTextMessageSizeLimit(1500);
         session.setBinaryMessageSizeLimit(256);
+        if (grant.guest() && guestsFull(grant.username())) {
+            session.close(new CloseStatus(1013, "Try again later"));
+            return;
+        }
         if (!slots.tryAcquire()) {
             session.close(new CloseStatus(1013, "Try again later"));
             return;
@@ -112,7 +130,7 @@ class LiveDocuments extends TextWebSocketHandler implements SubProtocolCapable {
                     if (peer != null) disconnect(peer, peer.valid() ? CloseStatus.SERVER_ERROR : CloseStatus.POLICY_VIOLATION);
                 });
         var peer = new Peer(session, grant.document(), grant.username(), grant.lease(), out,
-                new CursorState(grant.username()));
+                new CursorState(grant.username()), grant.guest());
         metrics.connected(grant.document(), grant.username());
         peers.put(session.getId(), peer);
         if (!session.isOpen()) remove(peer);
@@ -221,9 +239,9 @@ class LiveDocuments extends TextWebSocketHandler implements SubProtocolCapable {
         var members = jdbc.sql("""
                 SELECT m.username, d.version, m.role FROM documents d
                 JOIN workspace_members m ON m.workspace_id = d.workspace_id
-                WHERE d.id = :id AND d.workspace_id = :workspace AND m.username IN (:users) AND d.trashed_at IS NULL
+                WHERE d.id = :id AND m.username IN (:users) AND d.trashed_at IS NULL
                 """)
-                .param("id", id).param("workspace", DocumentStore.WORKSPACE).param("users", users)
+                .param("id", id).param("users", users)
                 .query((rs, i) -> new Member(rs.getString(1), rs.getLong(2), rs.getString(3))).list();
         var roles = members.stream().collect(Collectors.toMap(Member::username, Member::role));
         var people = roles.keySet().stream().sorted().limit(32).toList();

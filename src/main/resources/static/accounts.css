@@ -9,6 +9,19 @@ body.auth { display:block; overflow:auto }
 #entry input { display:block; width:100%; margin:8px 0 20px; font-size:16px; font-weight:400; border:1px solid #d5d4ce; border-radius:9px; padding:13px }
 #entry button { background:var(--ink); width:100%; padding:14px; color:white; margin-top:8px; font-size:15px }
 #entry button:hover { background:#444440 }
+/* With the demo on offer, signing in is the second choice. */
+#guestEntry:not([hidden]) + #loginForm { border-top:1px solid var(--edge); margin-top:28px; padding-top:22px }
+#guestEntry:not([hidden]) + #loginForm h1 { display:none }
+#guestEntry:not([hidden]) + #loginForm #loginIntro { font-size:14px; margin:0 0 16px }
+#guestEntry:not([hidden]) + #loginForm input { padding-block:10px; margin-bottom:14px }
+#guestEntry:not([hidden]) + #loginForm .passwordField button { height:36px }
+#guestEntry:not([hidden]) + #loginForm #loginSubmit { background:white; color:var(--ink); border:1px solid #d5d4ce; padding:11px }
+#guestEntry:not([hidden]) + #loginForm #loginSubmit:hover { background:var(--rail) }
+#entry #guestIntro { margin-bottom:18px }
+#guestBar { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:6px 14px; padding:7px 14px; font-size:13px; text-align:center; background:var(--tint); color:#6f2c14; border-bottom:1px solid #f3d3c3 }
+#guestBar time { font-weight:650; white-space:nowrap }
+#guestPeer { min-height:32px; padding:0 12px; background:white; color:var(--ink); border:1px solid #e3bfae }
+#guestPeer:not(:disabled):hover { background:var(--rail) }
 #entry small, #accessNote { font-size:13px; color:var(--quiet); display:block }
 #entry small { margin:-8px 0 14px }
 #entry #demoHint { font-size:14px; line-height:1.65; margin:24px 0 0; border-top:1px solid var(--edge); padding-top:18px }
@@ -113,6 +126,8 @@ body.auth { display:block; overflow:auto }
   #teamDialog .secondary { min-height:36px }
 }
 @media (max-width:480px) {
+  #guestBar { flex-wrap:nowrap; justify-content:space-between; text-align:left }
+  #guestPeer { flex:none }
   .inviteFields { grid-template-columns:1fr; gap:0; margin-bottom:16px }
   .roles span { height:38px; font-size:14px }
   #inviteSubmit { width:100%; min-height:42px }
@@ -149,5 +164,6 @@ body.auth { display:block; overflow:auto }
 #confirmTrash { background:#a43112 }
 #docError:not(:empty) { color:#a43112; margin-top:14px; font-size:14px }
 @media (max-width:820px), (pointer:coarse) {
+  #guestPeer { min-height:44px }
   .docMore, #trashToggle, #teamDialog #pendingList button { min-width:44px; min-height:44px }
 }

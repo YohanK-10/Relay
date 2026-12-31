@@ -1,0 +1,94 @@
+# The public site: one application server behind Caddy with HTTPS. compose.yaml
+# is the laptop version, with two servers and the dashboards.
+#   deploy/compose.sh up -d
+name: relay-public
+
+services:
+  worker:
+    # GitHub publishes one image per commit. "local" means built on this machine.
+    image: ghcr.io/yohank-10/relay-worker:${RELEASE:-local}
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+      target: worker
+    restart: always
+    read_only: true
+    mem_limit: 384m
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8787/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  db:
+    image: postgres:16-alpine
+    restart: always
+    environment:
+      POSTGRES_USER: relay
+      POSTGRES_DB: relay
+      POSTGRES_PASSWORD: ${RELAY_DB_PASSWORD:?set it in deploy/.env}
+    volumes:
+      - notes:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "relay", "-d", "relay"]
+      interval: 5s
+      timeout: 3s
+      retries: 25
+  redis:
+    image: redis:8.0.6-alpine3.21
+    restart: always
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "96mb", "--maxmemory-policy", "allkeys-lru"]
+  a:
+    image: ghcr.io/yohank-10/relay-api:${RELEASE:-local}
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+      target: api
+    restart: always
+    environment:
+      SPRING_PROFILES_ACTIVE: cluster
+      MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
+      # Caddy ends HTTPS. Without this the server thinks the visitor used HTTP,
+      # refuses live connections and sends the login cookie without "Secure".
+      SERVER_FORWARD_HEADERS_STRATEGY: native
+      JAVA_TOOL_OPTIONS: ${RELAY_JAVA_OPTIONS:--Xmx384m}
+      RELAY_NODE: a
+      RELAY_DB_URL: jdbc:postgresql://db:5432/relay
+      RELAY_DB_USER: relay
+      RELAY_DB_PASSWORD: ${RELAY_DB_PASSWORD}
+      RELAY_OWNER_PASSWORD: ${RELAY_OWNER_PASSWORD:?set it in deploy/.env}
+      RELAY_GUESTS_ENABLED: ${RELAY_GUESTS_ENABLED:-true}
+      RELAY_GUESTS_MAX_WORKSPACES: ${RELAY_GUESTS_MAX_WORKSPACES:-100}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      worker:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9090/actuator/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      # A small cloud server starts more slowly than a laptop.
+      start_period: 120s
+  proxy:
+    image: caddy:2-alpine
+    restart: always
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:?set it in deploy/.env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      a:
+        condition: service_healthy
+
+volumes:
+  notes:
+  caddy_data:
+  caddy_config:
