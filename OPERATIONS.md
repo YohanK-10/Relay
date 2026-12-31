@@ -29,6 +29,8 @@ Off by default. Add `RELAY_GUESTS_ENABLED=true` to `.env` and recreate `a` and `
 - The demo refuses to start together with `relay.demo.enabled`, whose passwords are public.
 - A guest session lives in one process. If that replica stops, the visitor has to start a new demo.
 
+To put the demo on a public server with HTTPS, use `compose.public.yaml` as described in [Putting Relay online](infra/README.md).
+
 ## Rehearse the failure and restart
 
 Only run these checks on your own test stack. They create synthetic accounts, documents and revisions. They stop the Yjs worker, then Redis and replica A in turn, then both servers, Redis and the database together. Each uses the existing named PostgreSQL volume. Stop the worker and replicas before replacing the mounted bundles.

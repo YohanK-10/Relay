@@ -55,3 +55,32 @@ jobs:
       - name: Stop disposable runner services
         if: always() && hashFiles('.env') != ''
         run: docker compose down
+
+  infrastructure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the server scripts
+        run: |
+          shellcheck deploy/*.sh
+          deploy/release.test.sh
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: '1.17.3'
+      - name: Check and test the Terraform files
+        run: |
+          terraform fmt -check -recursive infra
+          terraform -chdir=infra init -backend=false
+          terraform -chdir=infra validate
+          terraform -chdir=infra test
+
+  # Skipped until the AWS_DEPLOY_ROLE_ARN variable exists. See infra/README.md.
+  deploy:
+    needs: [integration, infrastructure]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AWS_DEPLOY_ROLE_ARN != ''
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    uses: ./.github/workflows/deploy.yml
