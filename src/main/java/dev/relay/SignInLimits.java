@@ -5,6 +5,9 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -83,8 +86,21 @@ class SignInLimits {
     String address(HttpServletRequest request) {
         // Set the header only behind a proxy that replaces what the client sent.
         String forwarded = addressHeader.isBlank() ? null : request.getHeader(addressHeader);
-        return forwarded == null || forwarded.isBlank() ? request.getRemoteAddr()
-                : forwarded.substring(forwarded.lastIndexOf(',') + 1).strip();
+        return network(forwarded == null || forwarded.isBlank() ? request.getRemoteAddr()
+                : forwarded.substring(forwarded.lastIndexOf(',') + 1).strip());
+    }
+
+    /** One IPv6 customer usually has a whole /64, so a full address would be no limit at all. */
+    static String network(String address) {
+        if (address.indexOf(':') < 0) return address;
+        try {
+            // A name with a colon is only ever parsed, never looked up.
+            byte[] bytes = InetAddress.getByName(address).getAddress();
+            return bytes.length == 16 ? HexFormat.of().formatHex(bytes, 0, 8) + "/64"
+                    : InetAddress.getByAddress(bytes).getHostAddress();
+        } catch (UnknownHostException malformed) {
+            return address;
+        }
     }
 
     static String username(HttpServletRequest request) {

@@ -19,21 +19,24 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 class UpdateLog {
-    private static final long WORKSPACE = DocumentStore.WORKSPACE;
     static final int CHECKPOINT = 32;
+    // A document is at most 100,000 characters, so more than this is cheaper as one snapshot.
+    private static final int MAX_CATCH_UP = 200_000;
     private static final long REBASE_BUDGET = TimeUnit.SECONDS.toNanos(4);
     private final JdbcClient jdbc;
     private final JdbcTemplate archive;
     private final YjsWorker worker;
     private final ApplicationEventPublisher events;
     private final TransactionTemplate transaction;
+    private final Guests guests;
 
     UpdateLog(JdbcClient jdbc, JdbcTemplate archive, YjsWorker worker, ApplicationEventPublisher events,
-              PlatformTransactionManager transactions) {
+              PlatformTransactionManager transactions, Guests guests) {
         this.jdbc = jdbc;
         this.archive = archive;
         this.worker = worker;
         this.events = events;
+        this.guests = guests;
         this.transaction = new TransactionTemplate(transactions);
     }
 
@@ -45,19 +48,22 @@ class UpdateLog {
 
     // Role changes lock the same row for update. A revoked user cannot recover
     // an old success by replaying the operation id after their rights change.
-    void requireWriter(String user) {
+    void requireWriter(String user, long workspace) {
         boolean allowed = jdbc.sql("""
                 SELECT username FROM workspace_members
                 WHERE workspace_id = ? AND username = ? AND role IN ('editor','owner') FOR SHARE
-                """).params(WORKSPACE, user).query(String.class).optional().isPresent();
+                """).params(workspace, user).query(String.class).optional().isPresent();
         if (!allowed) throw new AccessDeniedException("Writer membership required");
     }
 
     public List<Receipt> append(UUID id, List<Edit> edits) {
         if (edits.isEmpty() || edits.size() > CHECKPOINT) throw new IllegalArgumentException("Invalid batch size");
         var users = edits.stream().map(Edit::author).distinct().toList();
-        checkWriters(users, false);
-        var head = readHead(id);
+        // A batch is one document, so its writers share a workspace. A stranger who aims at
+        // someone else's document fails this check and SaveQueue retries the others without them.
+        long workspace = guests.workspaceOf(users.getFirst());
+        checkWriters(users, workspace, false);
+        var head = readHead(id, workspace);
         long start = System.nanoTime();
         // Restrict time spent rebasing, not the number of commits a fast peer
         // can make. Only a confirmed version mismatch permits another merge.
@@ -72,31 +78,31 @@ class UpdateLog {
                     next <= batch.fresh().size() ? next : 0);
             var base = head;
             var newer = transaction.execute(status -> {
-                checkWriters(users, true);
-                if (commit(base, batch.fresh(), next, result)) return null;
+                checkWriters(users, workspace, true);
+                if (commit(workspace, base, batch.fresh(), next, result)) return null;
                 // We just checked all permissions. Read the new base now so
                 // the losing server gets a head start on the next batch.
-                return readHead(id);
+                return readHead(id, workspace);
             });
             if (newer == null) return batch.receipts();
             head = newer;
         }
     }
 
-    private Document readHead(UUID id) {
+    private Document readHead(UUID id, long workspace) {
         return jdbc.sql("""
                 SELECT id, title, content, version FROM documents
                 WHERE workspace_id = ? AND id = ? AND trashed_at IS NULL
-                """).params(WORKSPACE, id).query(Document.class).optional()
+                """).params(workspace, id).query(Document.class).optional()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 
-    private void checkWriters(List<String> users, boolean lock) {
+    private void checkWriters(List<String> users, long workspace, boolean lock) {
         var allowed = jdbc.sql("""
                 SELECT username FROM workspace_members
                 WHERE workspace_id = :workspace AND username IN (:users) AND role IN ('editor','owner')
                 ORDER BY username
-                """ + (lock ? " FOR SHARE" : "")).param("workspace", WORKSPACE)
+                """ + (lock ? " FOR SHARE" : "")).param("workspace", workspace)
                 .param("users", users).query(String.class).list();
         if (allowed.size() != users.size()) throw new AccessDeniedException("Writer membership required");
     }
@@ -129,13 +135,13 @@ class UpdateLog {
         return new Batch(fresh, receipts);
     }
 
-    private boolean commit(Document head, List<Edit> fresh, int next, YjsWorker.Result result) {
+    private boolean commit(long workspace, Document head, List<Edit> fresh, int next, YjsWorker.Result result) {
         UUID id = head.id();
         int changed = jdbc.sql("""
                 UPDATE documents SET title = ?, content = ?, version = ?
                 WHERE workspace_id = ? AND id = ? AND version = ? AND trashed_at IS NULL
                 """).params(result.title(), result.content(), head.version()+fresh.size(),
-                        WORKSPACE, id, head.version()).update();
+                        workspace, id, head.version()).update();
         if (changed == 0) return false;
         var rows = new ArrayList<Object[]>();
         for (int i=0; i<fresh.size(); i++) {
@@ -157,19 +163,21 @@ class UpdateLog {
                 SELECT d.id,d.title,d.content,d.version FROM documents d
                 JOIN workspace_members m ON m.workspace_id = d.workspace_id
                 WHERE d.id = ? AND d.workspace_id = ? AND m.username = ? AND d.trashed_at IS NULL
-                """).params(id, WORKSPACE, user).query(Document.class).optional()
+                """).params(id, guests.workspaceOf(user), user).query(Document.class).optional()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         if (after < 1 || after > head.version()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         long gap = head.version() - after;
         if (gap <= 64) {
             var deltas = jdbc.sql("""
-                    SELECT y_update FROM document_revisions
-                    WHERE document_id = ? AND version > ? AND version <= ? AND y_update IS NOT NULL
-                    ORDER BY version
-                    """).params(id, after, head.version()).query(String.class).list();
+                    SELECT y_update FROM (
+                        SELECT version, y_update, sum(length(y_update)) OVER (ORDER BY version) AS total
+                        FROM document_revisions
+                        WHERE document_id = ? AND version > ? AND version <= ? AND y_update IS NOT NULL
+                    ) recent WHERE total <= ? ORDER BY version
+                    """).params(id, after, head.version(), MAX_CATCH_UP).query(String.class).list();
             if (deltas.size() == gap) return new Changes(head.version(), head.title(), deltas, null);
         }
-        // A legacy full replacement or a large gap requires a fresh snapshot.
+        // A legacy full replacement, a large gap or very large edits require a fresh snapshot.
         return new Changes(head.version(), head.title(), List.of(), head.content());
     }
 
@@ -182,7 +190,7 @@ class UpdateLog {
                   AND r.version >= (SELECT max(version) FROM document_revisions
                        WHERE document_id = d.id AND version <= ? AND content IS NOT NULL)
                 ORDER BY r.version LIMIT 33
-                """).params(WORKSPACE,id,user,version,version)
+                """).params(guests.workspaceOf(user),id,user,version,version)
                 .query((r,i) -> new Entry(r.getLong(1),r.getString(2),r.getString(3),r.getString(4))).list();
         if (chain.isEmpty() || chain.getLast().version() != version) return Optional.empty();
         var base = chain.getFirst();

@@ -17,7 +17,7 @@ export function forgetTab() {
   try { sessionStorage.removeItem(key) } catch {}
 }
 
-export function rememberTab(active,account,fixture,role) {
+export function rememberTab(active,account,fixture,role,guest) {
   forgetTab()
   if (!active || active.storageFailed || location.hash!=='#'+active.id) return
   try {
@@ -25,7 +25,7 @@ export function rememberTab(active,account,fixture,role) {
     const row={id:active.id,version:active.version,content:active.committed,
       title:active.committed.startsWith('y1:')?active.doc.getMap('meta').get('title'):active.originalTitle,
       incremental:active.incremental}
-    sessionStorage.setItem(key,JSON.stringify({row,account,fixture,role,
+    sessionStorage.setItem(key,JSON.stringify({row,account,fixture,role,guest,
       logout:sessionStamp}))
   } catch { /* Storage unavailable. Do not rely on an older snapshot. */ }
 }

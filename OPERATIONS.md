@@ -18,6 +18,17 @@ Open [the workspace](http://127.0.0.1:18800/) as **alice**. The first run create
 
 The project name is `relay-v1`. Run only one copy on this machine at a time. Never use production data with these scripts. The application jar is mounted read-only into both replicas. Stop the replicas before rebuilding that jar.
 
+## Offer a public demo
+
+Off by default. Add `RELAY_GUESTS_ENABLED=true` to `.env` and recreate `a` and `b`. The sign-in page then has a **Try the demo** button. It gives each visitor a private workspace with sample documents, for two people who share one browser session. No account or password is created. Accounts, invitations and the permanent workspace work as before.
+
+- A workspace closes after two hours, or when the visitor ends the demo. A cleanup every minute then deletes its documents and history. This also runs with the demo turned off.
+- At most 100 workspaces exist at once. Change this with `RELAY_GUESTS_MAX_WORKSPACES`. One address can start 10 in two hours. A workspace holds 20 documents.
+- API requests, stored characters and live connections are limited too. The counts are per replica and restart with it. See `GuestLimits`.
+- Limits rely on the client address. Keep the proxy in front, because it replaces any address the client claims.
+- The demo refuses to start together with `relay.demo.enabled`, whose passwords are public.
+- A guest session lives in one process. If that replica stops, the visitor has to start a new demo.
+
 ## Rehearse the failure and restart
 
 Only run these checks on your own test stack. They create synthetic accounts, documents and revisions. They stop the Yjs worker, then Redis and replica A in turn, then both servers, Redis and the database together. Each uses the existing named PostgreSQL volume. Stop the worker and replicas before replacing the mounted bundles.
@@ -43,6 +54,8 @@ Allow one scrape interval after a save. If both applications have restarted sinc
 ## Stop, upgrade and roll back
 
 Upgrade the bundled worker and both application replicas together. The grouped write path requires the worker to return titles for every intermediate revision. If an old worker omits these, the new application fails the write. Stop the replicas and worker before rebuilding the mounted files.
+
+**V8 adds temporary demo workspaces.** Existing data is unchanged. The rule for V7 below also applies: never mix older replicas with it.
 
 **V7 adds Trash and invitation details.** Back up PostgreSQL before upgrading. Existing documents remain active and existing invitations have no recorded sender. Never mix older replicas with V7. Older servers would expose trashed documents and accept writes to them. Use the incompatible-schema recovery procedure below for a downgrade.
 

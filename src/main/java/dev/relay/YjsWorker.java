@@ -23,6 +23,9 @@ class YjsWorker implements AutoCloseable {
     // filling its queue or its 64 connections ahead of saves, which SaveQueue bounds.
     private final WorkerSlots checks = new WorkerSlots(2, 64, Integer.MAX_VALUE, 3000);
     private final WorkerSlots rebuilds = new WorkerSlots(2, 32, 8, 3000);
+    // Demo guests queue among themselves, so they cannot keep invited people waiting.
+    private final WorkerSlots guestChecks = new WorkerSlots(1, 16, 3, 3000);
+    private final WorkerSlots guestRebuilds = new WorkerSlots(1, 16, 3, 3000);
     record Input(String snapshot, List<String> updates, int checkpointAt) {}
     record Result(String title, String content, List<String> titles, String checkpoint) {}
 
@@ -35,11 +38,11 @@ class YjsWorker implements AutoCloseable {
 
     /** Checks a complete state. Call before opening a transaction. */
     Result check(String user, String snapshot) {
-        return checks.run(user, () -> merge(snapshot, List.of()));
+        return (Guests.isGuest(user) ? guestChecks : checks).run(user, () -> merge(snapshot, List.of()));
     }
 
     Result rebuild(String user, String snapshot, List<String> updates) {
-        return rebuilds.run(user, () -> merge(snapshot, updates));
+        return (Guests.isGuest(user) ? guestRebuilds : rebuilds).run(user, () -> merge(snapshot, updates));
     }
 
     private Result merge(String snapshot, List<String> updates) {

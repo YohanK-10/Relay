@@ -6,13 +6,14 @@ import * as Y from 'yjs'
 import { liveRoom } from './live.js'
 import { links, openLink, editLink, pasteHtml, pasteText } from './formatting.js'
 import { compareText, versionGroups } from './versions.js'
-import { identify, leave, profile, team } from './accounts.js'
+import { identify, leave, newDemo, profile, team } from './accounts.js'
 import { draftJournal, encode, decode } from './drafts.js'
 import { library } from './library.js'
 import { installShell, rememberTab, resumeTab, forgetTab } from './offline.js'
 
 const $ = id => document.getElementById(id)
-let account, auth, closeSidebar, openTeam, workspaceRole
+// auth is set only for the local fixtures. A demo visitor signs in with a cookie.
+let account, auth, guest, closeSidebar, openTeam, workspaceRole
 const lock = (key, fn) => navigator.locks ? navigator.locks.request(key, fn) : fn()
 let paused = false, writable = false, documents = [], active, busy = false, timer
 let room, mode='connecting', announced=0, denied=false
@@ -40,7 +41,8 @@ function updateControls() {
   $('docs').setAttribute('aria-disabled',String(offline))
   for (const id of ['team','share','history','account','signOut']) $(id).disabled=offline || denied
   $('signIn').inert=offline
-  $('demo').hidden=!auth || !navigator.onLine || denied
+  $('demo').hidden=!(auth || guest) || !navigator.onLine || denied
+  $('guestPeer').disabled=!navigator.onLine
   $('demo').textContent=paused?'Reconnect':'Test offline'
   $('reconnect').hidden=!paused || !navigator.onLine
   $('offlineInfo').hidden=!offline || denied
@@ -48,6 +50,31 @@ function updateControls() {
     ? 'Offline. Keep this tab open until you reconnect.'
     : writable?'Offline. Edits stay on this device until you reconnect. Opening or creating documents needs a connection.'
       :'Offline. Reconnect to open another document.'
+}
+function openTeammate() {
+  window.open((account===guest.partner?'/':'/?as=teammate')+location.hash,'_blank','noopener')
+}
+function guestBar() {
+  if (!guest) return
+  const second=account===guest.partner
+  const end=document.createElement('time')
+  end.dateTime=guest.expiresAt
+  end.textContent=new Intl.DateTimeFormat(undefined,{timeStyle:'short'}).format(new Date(guest.expiresAt))
+  $('guestText').textContent=(second?'You’re the teammate in this private demo workspace.':'Private demo workspace.')+' It will be deleted at '
+  $('guestText').append(end,'.')
+  $('guestPeer').textContent=second?'Open as guest':'Open as teammate'
+  $('guestPeer').onclick=openTeammate
+  $('guestBar').hidden=false
+}
+// Keep the editor on screen. The draft can never be sent, so copying it is the only way to keep it.
+function demoEndedUnsaved(message='This demo has ended.') {
+  $('guestBar').hidden=true
+  $('signOut').disabled=true
+  error(Error(message+' Copy your unsent edits before leaving.'))
+  const again=document.createElement('button')
+  again.textContent='Start a new demo'
+  again.onclick=()=>newDemo(again,demoEndedUnsaved)
+  $('notice').append(again)
 }
 function unavailable(reason) {
   const removed=reason==='removed', empty=reason==='empty', offline=reason==='offline'
@@ -60,6 +87,18 @@ function unavailable(reason) {
     empty?(writable?'Create the first document for your team.':'Your team hasn’t shared any documents yet.'):
     'The link may be incorrect, or someone may have moved this document to the trash.'
   const action=$('unavailableAction')
+  if (removed && guest) {
+    $('sidebar').hidden=true
+    $('menu').hidden=true
+    $('guestBar').hidden=true
+    $('notice').textContent=''
+    $('unavailableHeading').textContent='This demo has ended'
+    $('unavailableDetail').textContent='Its workspace was temporary and is no longer available. You can start again with a new one.'
+    action.textContent='Start a new demo'
+    action.onclick=()=>newDemo(action,message=>{ $('notice').textContent=message })
+    $('unavailableHeading').focus()
+    return
+  }
   if (offline) {
     $('sidebar').hidden=true
     $('menu').hidden=true
@@ -87,6 +126,7 @@ function unavailable(reason) {
   }
   $('unavailableHeading').focus()
 }
+const demoEnded = e => Boolean(guest) && (e.code===401 || e.code===403)
 async function request(path, method = 'GET', body, token) {
   if (paused) throw Error('Sync paused')
   const headers = auth ? {Authorization:auth} : {'X-Relay-Account':account}
@@ -100,10 +140,13 @@ async function request(path, method = 'GET', body, token) {
     signal: AbortSignal.timeout(12000)
   })
   if (!res.ok) {
-    if (!auth && res.status===401) leave()
+    if (!auth && !guest && res.status===401) leave()
     const message = {400:'Check the document length.', 401:'Sign-in failed. Use the LocalRelay launcher.',
       403:'Access denied. Reload to check your membership.',404:'This note is unavailable.',
-      409:'Merging a newer version…'}
+      409:'Merging a newer version…',429:'Too many requests. Wait a minute and try again.'}
+    if (guest) message[401]=message[403]='This demo has ended.'
+    // A demo also has a document limit, which waiting does not clear.
+    if (guest && path==='documents' && method==='POST') message[429]='Too many documents or requests for one demo. Use an existing document, or wait a minute and try again.'
     throw Object.assign(Error(message[res.status] || 'Unable to reach the workspace.'), {code:res.status})
   }
   if(res.status===204) return null
@@ -299,8 +342,13 @@ function mount(row) {
             error(Error('This document was moved to Trash. Your edits have not been shared. Copy them before leaving, or ask an editor to restore the document.'))
           }
         }).catch(e=>{
-          if (e.code===403) error(Error('You no longer have workspace access. Copy your unsent edits before leaving.'))
+          if (demoEnded(e)) demoEndedUnsaved()
+          else if (e.code===403) error(Error('You no longer have workspace access. Copy your unsent edits before leaving.'))
         })
+        return
+      }
+      if (guest) {
+        request('me').then(()=>unavailable(),e=>unavailable(demoEnded(e)?'removed':''))
         return
       }
       unavailable()
@@ -316,7 +364,7 @@ function mount(row) {
 }
 function saveForReload() {
   if (!navigator.onLine && active && !denied) {
-    rememberTab(active,account,Boolean(auth),workspaceRole)
+    rememberTab(active,account,Boolean(auth),workspaceRole,guest)
   }
 }
 window.addEventListener('pagehide',()=>{saveForReload();room?.stop()})
@@ -470,11 +518,15 @@ async function sync() {
   } catch(e) {
     if (e.code!==409 || a.incremental) pendingNavigation=null
     if (!isOffline() && !denied) {
-      if (e.code===404 || e.code===401) return room.denied()
+      if (e.code===404 || e.code===401 || demoEnded(e)) return room.denied()
       if (e.code===409 && !a.incremental) { a.needsRead=true; status('saving','Merging…'); next=40 }
       else if (a.incremental && [400,409,413].includes(e.code)) {
         a.inflight=null
         error(Error('Update rejected. Your local draft is still pending. Check the document size or reload.'))
+      }
+      else if (e.code===429) {
+        error(a.dirty&&!a.storageFailed?Error('Relay has reached a usage limit. Your edits are kept on this device and Relay will keep trying to save them.'):e)
+        next=15000
       }
       else if (e.code || e.name==='Error') { error(e); next=5000 }
       else {
@@ -539,7 +591,7 @@ $('newDoc').onclick=async function createNote(){
   finally { $('newDoc').disabled=!writable || isOffline() }
 }
 $('demo').onclick=()=>{
-  if (!auth || !navigator.onLine || !active || denied) return
+  if (!(auth || guest) || !navigator.onLine || !active || denied) return
   pendingNavigation=null
   $('connections').close()
   if (active) active.recoveredVersion=null
@@ -571,10 +623,14 @@ $('share').onclick=()=>{
   const modal=$('teamDialog'), link=$('documentLink')
   const peer=account==='sam'?'Alice':'Sam'
   const url=location.origin+'/'+location.hash
-  $('openPeer').hidden=!auth
-  $('openPeer').textContent='Open as '+peer
+  $('openPeer').hidden=!(auth || guest)
+  $('openPeer').textContent=guest?$('guestPeer').textContent:'Open as '+peer
+  $('openPeer').classList.toggle('secondary',!guest)
+  $('copyDocument').hidden=Boolean(guest)
+  if (guest) $('shareHelp').textContent='Only this browser can open the demo workspace, so a link would not work for anyone else. Open a second window to edit this document as two people.'
   $('openPeer').onclick=()=>{
-    window.open('/?as='+peer.toLowerCase()+location.hash,'_blank','noopener')
+    if (guest) openTeammate()
+    else window.open('/?as='+peer.toLowerCase()+location.hash,'_blank','noopener')
     modal.close()
   }
   $('shareTitle').textContent=$('crumb').textContent
@@ -606,6 +662,7 @@ async function start() {
   const identity=offline||await identify()
   if (!identity) return
   account=identity.account
+  guest=identity.guest
   if (identity.fixture) auth='Basic ' + btoa(account + ':' + account + '-local-only')
   if (auth && ['?as=sam','?as=alice'].includes(location.search)) {
     sessionStorage.relayAccount=new URLSearchParams(location.search).get('as')
@@ -614,6 +671,7 @@ async function start() {
   }
   closeSidebar=profile({...identity,write,unsaved:()=>paused || active?.dirty,
     switchTo:user=>navigate(active?.id||'',user)})
+  guestBar()
   const me=offline?{username:account,role:offline.role}:await request('me')
   workspaceRole=me.role
   openTeam=team(me,request,write)
@@ -778,7 +836,7 @@ function historyViewer() {
 }
 historyViewer()
 start().catch(e=>{
-  if (e.code===403) return unavailable('removed')
+  if (e.code===403 || demoEnded(e)) return unavailable('removed')
   if (e.code===404) return unavailable()
   error(e)
 })

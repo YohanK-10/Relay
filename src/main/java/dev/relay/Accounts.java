@@ -35,13 +35,15 @@ class Accounts implements UserDetailsService {
     private final PasswordEncoder passwords;
     private final boolean demo;
     private final ApplicationEventPublisher events;
+    private final Guests guests;
 
     Accounts(JdbcClient jdbc, PasswordEncoder passwords, @Value("${relay.demo.enabled:false}") boolean demo,
-             ApplicationEventPublisher events) {
+             ApplicationEventPublisher events, Guests guests) {
         this.jdbc = jdbc;
         this.passwords = passwords;
         this.demo = demo;
         this.events = events;
+        this.guests = guests;
     }
 
     @EventListener
@@ -66,7 +68,9 @@ class Accounts implements UserDetailsService {
     record RosterMember(String username, String role, boolean manageable) {}
     record MembershipChanged(String username) {}
 
+    // The only method here a demo guest can use. The others manage workspace 1, where a guest is nobody.
     List<RosterMember> members(String actor) {
+        long workspace = guests.workspaceOf(actor);
         var members = jdbc.sql("""
                 SELECT m.username, m.role, a.role = 'owner' AND m.role <> 'owner'
                        AND a.username <> m.username AND u.username IS NOT NULL
@@ -75,7 +79,7 @@ class Accounts implements UserDetailsService {
                 LEFT JOIN accounts u ON u.username = m.username
                 WHERE m.workspace_id = ? AND (? OR u.username IS NOT NULL)
                 ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'editor' THEN 1 ELSE 2 END, m.username
-                """).params(actor, WORKSPACE, demo).query((rs, i) -> new RosterMember(
+                """).params(actor, workspace, demo || workspace != WORKSPACE).query((rs, i) -> new RosterMember(
                         rs.getString(1), rs.getString(2), rs.getBoolean(3) && !RESERVED.contains(rs.getString(1)))).list();
         if (members.isEmpty()) throw new AccessDeniedException("Membership required");
         return members;
@@ -196,7 +200,7 @@ class Accounts implements UserDetailsService {
                 """).params(WORKSPACE, username, role, digest(token), actor).query(OffsetDateTime.class).single();
         // Check after locking the invitation row. If acceptance won the race,
         // this transaction rolls back without issuing another usable link.
-        if (RESERVED.contains(username) || jdbc.sql("""
+        if (RESERVED.contains(username) || Guests.isGuest(username) || jdbc.sql("""
                 SELECT EXISTS (SELECT 1 FROM accounts WHERE username = ?
                     UNION ALL SELECT 1 FROM workspace_members WHERE username = ?)
                 """).params(username, username).query(Boolean.class).single()) {
@@ -217,6 +221,8 @@ class Accounts implements UserDetailsService {
                 RETURNING username, role
                 """).params(WORKSPACE, digest(token)).query(DocumentStore.Member.class).optional()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid or expired invitation"));
+        // An invitation from before demo names were reserved.
+        if (Guests.isGuest(grant.username())) throw new ResponseStatusException(HttpStatus.CONFLICT, "Username reserved");
         int created = jdbc.sql("INSERT INTO accounts VALUES (?, ?) ON CONFLICT DO NOTHING")
                 .params(grant.username(), passwords.encode(password)).update();
         if (created == 0) throw new ResponseStatusException(HttpStatus.CONFLICT, "Username already in use");

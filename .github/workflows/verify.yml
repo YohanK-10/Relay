@@ -29,6 +29,7 @@ jobs:
         run: |
           mvn -B -ntp dependency:build-classpath -Dmdep.outputFile=target/classpath
           java -cp "target/test-classes:target/classes:$(cat target/classpath)" dev.relay.BrowserSuite
+          java -Drelay.guests=true -cp "target/test-classes:target/classes:$(cat target/classpath)" dev.relay.BrowserSuite
       - name: Exercise cross-replica delivery and recovery
         run: |
           node ops/bootstrap.mjs

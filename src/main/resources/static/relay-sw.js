@@ -1,7 +1,7 @@
 // Only the public editor shell is shared between tabs. Never intercept API calls,
 // login responses or document data. Online requests always use the current build.
 // Bump this when changing the offline page, browser bundle or styles.
-const name='relay-shell-v2'
+const name='relay-shell-v3'
 const files=['/','/style.css','/accounts.css','/app.js']
 self.addEventListener('install',event=>{
   event.waitUntil((async()=>{
