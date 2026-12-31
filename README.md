@@ -6,8 +6,6 @@ Write with other people in the same document. If your connection drops, keep typ
 
 https://github.com/user-attachments/assets/205e856f-67c4-4ee0-8db3-be038a3fdd0e
 
-[Try it](#run-it-on-your-computer) · [Test results](#what-the-tests-showed) · [How it works](#how-it-works)
-
 The app in the video is real, including the server being stopped. The server cards are illustrations, and waiting times are shortened.
 
 **Built with** Java 21 · Spring Boot · PostgreSQL · Redis · Yjs · Tiptap · Docker Compose
